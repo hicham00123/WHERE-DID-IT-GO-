@@ -1,0 +1,7 @@
+# 2D companion artwork
+
+The atlas was generated with the built-in image generation tool. The 12 transparent cells are included in the Android drawable resources and embedded in the standalone gallery.
+
+## Generation prompt
+
+Create a production-ready 2D hand-drawn anime chibi companion sprite atlas for a mobile finance app. A perfectly regular 4 columns by 3 rows grid of 12 separate full-body cute characters, each centered in its own equally sized square cell with generous transparent margin, no overlap, no background, no shadows outside character, no text or labels, no borders. Consistent high-end polished Japanese animation game illustration, crisp dark plum outlines, delicate line variation, flat cel shading with two tones and small highlights, expressive large sparkling eyes, charming distinct silhouettes. Each character faces front in a small friendly standing pose with limbs and tails visible. Row 1 left to right: golden floppy-ear puppy with teal collar, calico cat with ribbon, red fox with fluffy tail, round white rabbit with pink ears. Row 2: blue songbird with tiny wings open, little emerald dragon with wings and orange flame, round black-white penguin, brown bear cub. Row 3: panda cub, tiny futuristic friendly robot with cyan visor, lavender magical girl chibi in star cape, silver-haired chibi fantasy knight with cape and no weapon. Keep every sprite roughly the same size and isolated in exact grid cells. Transparent alpha background. No lettering, no watermark, no platform, no scenery. Landscape 4:3 canvas if possible.

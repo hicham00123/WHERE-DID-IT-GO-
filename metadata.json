@@ -1,0 +1,6 @@
+{
+  "name": "Where Did It Go?",
+  "description": "Calm, mobile-first personal expense tracker to log spending in under 5 seconds, manage budgets, and see where your money goes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
