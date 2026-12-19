@@ -45,11 +45,14 @@ import com.example.util.CurrencyFormatter
 import com.example.util.ParsedVoiceTransaction
 import com.example.util.VoiceTransactionParser
 import com.example.util.AssistantLanguage
+import com.example.util.AssistantCommands
 import com.example.ui.components.CompanionAvatar
 import com.example.ui.components.CompanionConfig
 import com.example.ui.components.CompanionBackdrop
+import com.example.ui.components.CompanionSpecies
 import kotlin.math.abs
 import kotlin.math.sin
+import java.util.Locale
 
 private data class VoiceLanguage(val label: String, val locale: String, val example: String)
 
@@ -57,7 +60,18 @@ private val voiceLanguages = listOf(
     VoiceLanguage("الدارجة · Darija", "ar-MA", "كليت طاجين ب 20 درهم وخلصت بالكاش"),
     VoiceLanguage("العربية", "ar-SA", "أكلت السمك مقابل 70 درهمًا نقدًا"),
     VoiceLanguage("Français", "fr-FR", "J’ai mangé un tajine pour 20 dirhams en espèces"),
-    VoiceLanguage("English", "en-US", "I ate tagine for 20 dirhams from Cash")
+    VoiceLanguage("English", "en-US", "I ate tagine for 20 dirhams from Cash"),
+    VoiceLanguage("Español", "es-ES", "Gasté 20 dirhams en comida en efectivo"),
+    VoiceLanguage("Português", "pt-BR", "Gastei 20 dirhams em comida em dinheiro"),
+    VoiceLanguage("Deutsch", "de-DE", "Ich habe 20 Dirham für Essen bar ausgegeben"),
+    VoiceLanguage("Italiano", "it-IT", "Ho speso 20 dirham per il cibo in contanti"),
+    VoiceLanguage("हिन्दी", "hi-IN", "मैंने खाने पर 20 दिरहम नकद खर्च किए"),
+    VoiceLanguage("中文", "zh-CN", "我用现金花了20迪拉姆买食物"),
+    VoiceLanguage("日本語", "ja-JP", "現金で食費に20ディルハム使いました"),
+    VoiceLanguage("한국어", "ko-KR", "현금으로 음식에 20디르함을 썼어요"),
+    VoiceLanguage("Русский", "ru-RU", "Я потратил 20 дирхамов на еду наличными"),
+    VoiceLanguage("Türkçe", "tr-TR", "Yemek için nakit 20 dirhem harcadım"),
+    VoiceLanguage("Nederlands", "nl-NL", "Ik gaf 20 dirham contant uit aan eten")
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +79,7 @@ private val voiceLanguages = listOf(
 fun VoiceEntrySheet(
     state: ExpenseUiState,
     hasAudioPermission: Boolean,
-    initialLanguage: AssistantLanguage = AssistantLanguage.ENGLISH,
+    initialLanguage: AssistantLanguage = AssistantLanguage.SYSTEM,
     companion: CompanionConfig = CompanionConfig(),
     onDismiss: () -> Unit,
     onConfirmParsed: (ParsedVoiceTransaction) -> Unit,
@@ -83,8 +97,15 @@ fun VoiceEntrySheet(
     var message by remember { mutableStateOf("") }
     var commandPrefix by remember { mutableStateOf("") }
     var followup by remember { mutableIntStateOf(0) }
-    val languageIndex = voiceLanguages.indexOfFirst { it.locale == initialLanguage.locale }.coerceAtLeast(0)
-    val language = voiceLanguages[languageIndex]
+    val requestedLocale = initialLanguage.locale
+    val languageMatch = voiceLanguages.firstOrNull { it.locale.equals(requestedLocale, ignoreCase = true) }
+        ?: voiceLanguages.firstOrNull { it.locale.substringBefore('-').equals(requestedLocale.substringBefore('-'), ignoreCase = true) }
+    val systemLanguage = Locale.forLanguageTag(requestedLocale).displayLanguage.ifBlank { "English" }
+    val language = VoiceLanguage(
+        if (initialLanguage == AssistantLanguage.SYSTEM) "System language · $systemLanguage" else languageMatch?.label ?: initialLanguage.label,
+        requestedLocale,
+        languageMatch?.example ?: "Speak a short command in $systemLanguage"
+    )
     val recognizer = remember(context, hasAudioPermission) {
         if (hasAudioPermission && SpeechRecognizer.isRecognitionAvailable(context))
             runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
@@ -105,12 +126,17 @@ fun VoiceEntrySheet(
                 listening = false
                 val finalText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: transcript
                 transcript = finalText
-                val action = finalText.trim().trimEnd('.', '!', '?').lowercase()
-                if (commandPrefix.isEmpty() && action in setOf("add", "remove", "transfer", "change", "extract", "subtract")) {
+                val action = VoiceTransactionParser.spokenAction(finalText)
+                if (commandPrefix.isEmpty() && action != null) {
                     commandPrefix = action
+                    transcript = action
                     followup++
                 } else if (finalText.isNotBlank()) {
-                    runCommand((commandPrefix + " " + finalText).trim())
+                    val corrected = VoiceTransactionParser.correctSpokenAdd(finalText)
+                    val details = if (commandPrefix == "add" && corrected.startsWith("add ", ignoreCase = true))
+                        corrected.drop(4) else corrected
+                    transcript = corrected
+                    runCommand((commandPrefix + " " + details).trim())
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -122,7 +148,7 @@ fun VoiceEntrySheet(
     }
     val isAssistantAction = remember(transcript) {
         Regex("""(?i)(?<![\p{L}])(?:delete|remove|erase|extract|subtract|withdraw|change|reassign|switch|move|supprime|supprimer|repay|settle|balance|solde|analytics|analytique|debts|حيد|مسح|احذف|سدد|الرصيد|التحليلات)(?![\p{L}])""")
-            .containsMatchIn(transcript)
+            .containsMatchIn(transcript) || AssistantCommands.isNavigationCommand(transcript)
     }
     val parsed = remember(transcript, state.accounts, state.expenseCategories, state.incomeCategories, isAssistantAction) {
         if (isAssistantAction) null else VoiceTransactionParser.parse(
@@ -175,7 +201,9 @@ fun VoiceEntrySheet(
                     CompanionAvatar(companion.species, companion.style, companion.power, Modifier.size(124.dp),
                         powered = companion.ultraMode && listening)
                 }
-                if (companion.ultraMode && listening) Text("Ultra mode active", color = MaterialTheme.colorScheme.primary,
+                if (companion.ultraMode && listening) Text(
+                    if (companion.species == CompanionSpecies.SAIYAN) "Super Saiyan power-up active" else "Power effect active",
+                    color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelLarge)
                 VoiceWaveform(listening)
                 Text(language.label, style = MaterialTheme.typography.labelMedium,

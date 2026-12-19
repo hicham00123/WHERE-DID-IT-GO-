@@ -7,16 +7,22 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,12 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -38,7 +42,9 @@ import com.example.data.preferences.ThemeMode
 import com.example.ui.ExpenseViewModel
 import com.example.ui.WhereDidItGoApp
 import com.example.ui.theme.WhereDidItGoTheme
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+
+private enum class LaunchPhase { BEFORE_LOGO, LOGO, TRANSACTIONS, OPEN }
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ExpenseViewModel by viewModels()
@@ -49,15 +55,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            var showIntro by rememberSaveable { mutableStateOf(true) }
-            val progress = remember { Animatable(0f) }
+            var launchPhase by rememberSaveable { mutableStateOf(LaunchPhase.BEFORE_LOGO) }
             val darkTheme = when (uiState.preferences.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            LaunchedEffect(darkTheme, showIntro) {
-                val darkBars = showIntro || darkTheme
+            LaunchedEffect(darkTheme, launchPhase) {
+                val splashCover = launchPhase == LaunchPhase.BEFORE_LOGO || launchPhase == LaunchPhase.LOGO
+                val darkBars = splashCover || darkTheme
                 enableEdgeToEdge(
                     statusBarStyle = if (darkBars) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                         else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -65,46 +71,66 @@ class MainActivity : ComponentActivity() {
                         else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                 )
             }
-            LaunchedEffect(Unit) {
-                if (showIntro) {
-                    progress.animateTo(0.64f, tween(200, easing = FastOutSlowInEasing))
-                    snapshotFlow { uiState.isLoading }.first { !it }
-                    progress.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
-                    showIntro = false
+            LaunchedEffect(launchPhase) {
+                when (launchPhase) {
+                    LaunchPhase.BEFORE_LOGO -> { delay(500); launchPhase = LaunchPhase.LOGO }
+                    LaunchPhase.LOGO -> { delay(450); launchPhase = LaunchPhase.TRANSACTIONS }
+                    LaunchPhase.TRANSACTIONS -> { delay(1500); launchPhase = LaunchPhase.OPEN }
+                    LaunchPhase.OPEN -> Unit
                 }
             }
             WhereDidItGoTheme(darkTheme = darkTheme) {
                 Box(Modifier.fillMaxSize()) {
                     WhereDidItGoApp(viewModel = viewModel, uiState = uiState)
-                    if (showIntro) LaunchIntro(progress.value)
+                    when (launchPhase) {
+                        LaunchPhase.BEFORE_LOGO -> LaunchIntro(showLogo = false)
+                        LaunchPhase.LOGO -> LaunchIntro(showLogo = true)
+                        LaunchPhase.TRANSACTIONS -> Box(
+                            Modifier.fillMaxSize().clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
+                            )
+                        )
+                        LaunchPhase.OPEN -> Unit
+                    }
                 }
             }
         }
     }
 }
 
-private fun easedSegment(value: Float, start: Float, end: Float): Float =
-    FastOutSlowInEasing.transform(((value - start) / (end - start)).coerceIn(0f, 1f))
-
 @Composable
-private fun LaunchIntro(progress: Float) {
-    val logoIn = easedSegment(progress, 0.04f, 0.34f)
-    val exit = easedSegment(progress, 0.64f, 1f)
-    val background = lerp(Color(0xFF252B91), MaterialTheme.colorScheme.background, exit)
+private fun LaunchIntro(showLogo: Boolean) {
+    val logoIn by animateFloatAsState(
+        targetValue = if (showLogo) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "launch_logo_fade"
+    )
+    val wingFlap by rememberInfiniteTransition(label = "launch_wing_flap").animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(210, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "launch_wing_flap"
+    )
     Box(
         modifier = Modifier.fillMaxSize()
-            .graphicsLayer { alpha = 1f - exit }
-            .background(background),
+            .background(Color(0xFF252B91)),
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_app_logo_vector),
+            painter = painterResource(R.drawable.ic_flying_money_logo),
             contentDescription = null,
             modifier = Modifier.size(96.dp).graphicsLayer {
                 alpha = logoIn
-                val scale = 0.91f + 0.09f * logoIn + 0.035f * exit
+                val scale = 0.91f + 0.09f * logoIn
                 scaleX = scale
-                scaleY = scale
+                scaleY = scale * (1f - wingFlap * 0.012f)
+                rotationZ = wingFlap * 3.8f
+                translationY = wingFlap * 2.5f
             }
         )
     }

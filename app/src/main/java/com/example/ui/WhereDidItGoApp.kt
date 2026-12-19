@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,23 +54,37 @@ import com.example.ui.components.RoamingPuppy
 import com.example.ui.components.PuppyStyle
 import com.example.ui.components.PuppyMessage
 import com.example.ui.components.CompanionConfig
+import com.example.ui.components.CompanionMood
+import com.example.ui.components.PuppyPersonality
 import com.example.ui.components.CompanionBackdrop
 import com.example.ui.components.CompanionBackdropStyle
+import com.example.ui.components.InlineVoiceRecognizer
+import com.example.ui.components.InlineRecognitionResult
 import com.example.ui.screens.CompanionStudio
 import com.example.ui.screens.FinancialNewsSheet
 import com.example.util.FinancialNews
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.rememberPuppySpeaker
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 import com.example.util.AssistantCommand
 import com.example.util.AssistantCommands
 import com.example.util.AssistantLanguage
+import com.example.util.FinanceUiText
+import com.example.util.VoiceTransactionParser
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -124,36 +139,31 @@ private sealed class AppSubScreen {
     data class Detail(val target: DetailTarget) : AppSubScreen()
 }
 
+private fun AssistantCommand.isFinancialMutation(): Boolean = when (this) {
+    is AssistantCommand.Transfer, is AssistantCommand.Expense, is AssistantCommand.AddCategory,
+    is AssistantCommand.AdjustAccount, is AssistantCommand.RemoveAccount, is AssistantCommand.ReassignTransaction,
+    is AssistantCommand.ReduceTransaction, is AssistantCommand.RemoveDebt, is AssistantCommand.RemoveTransaction,
+    is AssistantCommand.Repay, is AssistantCommand.AddDebt -> true
+    else -> false
+}
+
 @Composable
 fun WhereDidItGoApp(
     viewModel: ExpenseViewModel,
     uiState: ExpenseUiState
 ) {
     var showAssistant by remember { mutableStateOf(false) }
-    var showVoiceEntry by remember { mutableStateOf(false) }
-    var voicePermissionGranted by remember { mutableStateOf(false) }
     var assistantInput by remember { mutableStateOf("") }
     var assistantHint by remember { mutableStateOf("") }
     var pendingAccountRemoval by remember { mutableStateOf<AccountEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val voicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        voicePermissionGranted = granted
-        showVoiceEntry = true
-    }
-    fun openVoiceEntry() {
-        voicePermissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
-            context, android.Manifest.permission.RECORD_AUDIO
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (voicePermissionGranted) showVoiceEntry = true
-        else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-    }
     val assistantPrefs = remember(context) { context.getSharedPreferences("money_assistant", android.content.Context.MODE_PRIVATE) }
     var shortcuts by remember(assistantPrefs) { mutableStateOf(com.example.util.AssistantShortcuts.load(assistantPrefs)) }
     var assistantLanguage by remember { mutableStateOf(AssistantLanguage.fromName(assistantPrefs.getString("language", null))) }
     var companionConfig by remember { mutableStateOf(CompanionConfig.load(assistantPrefs)) }
-    var showCompanionStudio by remember { mutableStateOf(false) }
+    var showCompanionStudio by rememberSaveable { mutableStateOf(false) }
     var showFinanceNews by remember { mutableStateOf(false) }
     var newsItems by remember { mutableStateOf(FinancialNews.cached(assistantPrefs)) }
     var newsLoading by remember { mutableStateOf(false) }
@@ -162,10 +172,139 @@ fun WhereDidItGoApp(
     var puppyVoice by remember { mutableStateOf(assistantPrefs.getBoolean("puppy_voice", true)) }
     var puppyInsights by remember { mutableStateOf(assistantPrefs.getBoolean("puppy_insights", true)) }
     val puppySpeaker = rememberPuppySpeaker(context, puppyVoice)
+    val inlineVoiceRecognizer = remember(context) { InlineVoiceRecognizer(context) }
+    var puppyListening by remember { mutableStateOf(false) }
+    var inlineVoiceStatus by remember { mutableStateOf("") }
+    var inlineVoiceResult by remember { mutableStateOf<Pair<Long, InlineRecognitionResult>?>(null) }
+    var inlineVoiceCorrection by remember { mutableStateOf<String?>(null) }
+    var inlineFollowupKey by remember { mutableIntStateOf(0) }
+    var pendingVoiceAction by remember { mutableStateOf<String?>(null) }
+    var pendingVoiceContext by remember { mutableStateOf<String?>(null) }
     var puppyMessage by remember { mutableStateOf<PuppyMessage?>(null) }
+    fun startInlineRecognition() {
+        puppyMessage = null
+        inlineVoiceStatus = ""
+        inlineVoiceCorrection = null
+        puppySpeaker.stop()
+        inlineVoiceRecognizer.start(
+            languageTag = assistantLanguage.locale,
+            languageCandidates = AssistantLanguage.recognitionLanguageTags,
+            onListening = { puppyListening = it },
+            onPartialResult = { partial -> inlineVoiceStatus = "Listening: $partial" },
+            onResult = { recognized -> inlineVoiceResult = ((inlineVoiceResult?.first ?: 0L) + 1L) to recognized },
+            onError = { message ->
+                inlineVoiceStatus = message
+                scope.launch { snackbarHostState.showSnackbar(message) }
+            }
+        )
+    }
+    val voicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startInlineRecognition()
+        else {
+            inlineVoiceStatus = "Microphone permission is needed for voice commands."
+            scope.launch { snackbarHostState.showSnackbar(inlineVoiceStatus) }
+        }
+    }
+    fun startInlineListening() {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) startInlineRecognition() else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    fun toggleInlineListening() {
+        if (puppyListening) {
+            inlineVoiceRecognizer.stop()
+            puppyListening = false
+            pendingVoiceAction = null
+            pendingVoiceContext = null
+            inlineVoiceStatus = "Listening stopped"
+        } else startInlineListening()
+    }
+    DisposableEffect(inlineVoiceRecognizer, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                inlineVoiceRecognizer.stop()
+                puppyListening = false
+                pendingVoiceAction = null
+                pendingVoiceContext = null
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); inlineVoiceRecognizer.stop() }
+    }
+    LaunchedEffect(inlineVoiceStatus, puppyListening, inlineVoiceCorrection) {
+        val message = inlineVoiceStatus
+        if (message.isNotBlank() && inlineVoiceCorrection == null && !puppyListening && pendingVoiceAction == null && pendingVoiceContext == null) {
+            delay(4000)
+            if (inlineVoiceStatus == message && inlineVoiceCorrection == null && !puppyListening) inlineVoiceStatus = ""
+        }
+    }
+    var companionMood by remember { mutableStateOf(CompanionMood.IDLE) }
+    val puppyAnchorBounds = remember { mutableMapOf<String, Rect>() }
+    var companionTravelTarget by remember { mutableStateOf<Offset?>(null) }
+    var companionTransactionIds by remember { mutableStateOf<Set<Long>?>(null) }
+    var companionReactionKey by remember { mutableIntStateOf(0) }
     fun puppySay(message: String, reportAction: Boolean = false) {
         puppyMessage = PuppyMessage(System.nanoTime(), message, reportAction)
         if (!reportAction) puppySpeaker.speak(message, assistantLanguage, companionConfig)
+    }
+    LaunchedEffect(uiState.isLoading, uiState.allTransactions) {
+        if (!uiState.isLoading) {
+            val transactions = uiState.allTransactions.filter { !it.transaction.isSample && it.transaction.id != 0L }
+            val currentIds = transactions.mapTo(mutableSetOf()) { it.transaction.id }
+            val knownIds = companionTransactionIds
+            if (knownIds == null) {
+                companionTransactionIds = currentIds
+            } else {
+                val latestNew = transactions.filter { it.transaction.id !in knownIds }
+                    .maxWithOrNull(compareBy<com.example.ui.TransactionWithCategory> { it.transaction.dateEpochDay }
+                        .thenBy { it.transaction.createdAtMillis }.thenBy { kotlin.math.abs(it.transaction.id) })
+                companionTransactionIds = currentIds
+                if (latestNew != null) {
+                    val transaction = latestNew.transaction
+                    companionMood = when (transaction.type) {
+                        TransactionType.INCOME, TransactionType.DEBT_IN -> CompanionMood.HAPPY
+                        TransactionType.EXPENSE, TransactionType.DEBT_OUT -> CompanionMood.ANGRY
+                        else -> CompanionMood.IDLE
+                    }
+                    val averageIncome = uiState.monthlyTrend.takeLast(6).map { it.income }.average()
+                        .takeIf { it.isFinite() } ?: 0.0
+                    val recentCategoryCount = uiState.allTransactions.count { item ->
+                        val prior = item.transaction
+                        !prior.isSample && prior.type == TransactionType.EXPENSE &&
+                            prior.categoryId == transaction.categoryId &&
+                            prior.dateEpochDay >= DateUtils.todayEpochDay() - 30
+                    }
+                    val reaction = PuppyPersonality.reaction(
+                        prefs = assistantPrefs,
+                        language = assistantLanguage,
+                        categoryName = latestNew.category?.name,
+                        accountName = latestNew.account?.name,
+                        type = transaction.type,
+                        amount = transaction.amount,
+                        balance = uiState.totalAccountsBalance,
+                        averageIncome = averageIncome,
+                        recentCategoryCount = recentCategoryCount
+                    )
+                    puppySay(reaction)
+                    companionTravelTarget = puppyAnchorBounds["category:${transaction.categoryId}"]?.let { bounds ->
+                        bounds.topLeft + Offset(bounds.width * .5f, bounds.height * .3f)
+                    } ?: transaction.accountId?.let { id ->
+                        puppyAnchorBounds["account:$id"]?.let { bounds ->
+                            bounds.topLeft + Offset(bounds.width * .5f, bounds.height * .3f)
+                        }
+                    }
+                    companionReactionKey++
+                }
+            }
+        }
+    }
+    LaunchedEffect(companionReactionKey) {
+        if (companionReactionKey > 0) {
+            val reaction = companionReactionKey
+            delay(3600)
+            if (companionReactionKey == reaction) companionMood = CompanionMood.IDLE
+        }
     }
     fun openFinanceNews() {
         puppyMessage = null; showFinanceNews = true
@@ -179,7 +318,7 @@ fun WhereDidItGoApp(
             delay(30000)
             while (true) {
                 newsItems = FinancialNews.refresh(assistantPrefs)
-                if (!showVoiceEntry && !showAssistant && !showCompanionStudio && !showFinanceNews && puppyMessage == null) {
+                if (!puppyListening && !showAssistant && !showCompanionStudio && !showFinanceNews && puppyMessage == null) {
                     val nextIndex = assistantPrefs.getInt("finance_news_index", 0)
                     val headline = newsItems.getOrNull(if (newsItems.isEmpty()) 0 else nextIndex % newsItems.size)
                     if (headline != null) {
@@ -198,13 +337,14 @@ fun WhereDidItGoApp(
             if (assistantPrefs.getString("last_puppy_insight", "") != today) {
                 val month = uiState.monthlyTrend.lastOrNull()
                 val currency = uiState.preferences.currencyCode
-                val earned = CurrencyFormatter.format(month?.income ?: 0.0, currency)
-                val spent = CurrencyFormatter.format(month?.spent ?: 0.0, currency)
+                val earned = FinanceUiText.money(month?.income ?: 0.0, currency, assistantLanguage)
+                val spent = FinanceUiText.money(month?.spent ?: 0.0, currency, assistantLanguage)
                 val hasEntries = uiState.allTransactions.any { !it.transaction.isSample && it.transaction.id > 0 }
-                val prompt = when (assistantLanguage) {
-                    AssistantLanguage.FRENCH -> if (hasEntries) "Ce mois-ci, vous avez gagné $earned et dépensé $spent. Voir le rapport ?" else "Voulez-vous voir votre rapport mensuel ?"
-                    AssistantLanguage.ARABIC -> if (hasEntries) "هذا الشهر ربحت $earned وأنفقت $spent. هل تريد عرض التقرير؟" else "هل تريد عرض تقرير الشهر؟"
-                    AssistantLanguage.DARIJA -> if (hasEntries) "هاد الشهر دخلتي $earned وصرفتي $spent. بغيتي تشوف التقرير؟" else "بغيتي تشوف تقرير الشهر؟"
+                val prompt = when {
+                    assistantLanguage == AssistantLanguage.FRENCH -> if (hasEntries) "Ce mois-ci, vous avez gagné $earned et dépensé $spent. Voir le rapport ?" else "Voulez-vous voir votre rapport mensuel ?"
+                    assistantLanguage == AssistantLanguage.ARABIC -> if (hasEntries) "هذا الشهر ربحت $earned وأنفقت $spent. هل تريد عرض التقرير؟" else "هل تريد عرض تقرير الشهر؟"
+                    assistantLanguage == AssistantLanguage.DARIJA -> if (hasEntries) "هاد الشهر دخلتي $earned وصرفتي $spent. بغيتي تشوف التقرير؟" else "بغيتي تشوف تقرير الشهر؟"
+                    FinanceUiText.isArabic(assistantLanguage) -> if (hasEntries) "هذا الشهر ربحت $earned وأنفقت $spent. هل تريد عرض التقرير؟" else "هل تريد عرض تقرير الشهر؟"
                     else -> if (hasEntries) "This month you earned $earned and spent $spent. Want to see your report?" else "Want to check your monthly report?"
                 }
                 puppySay(prompt, reportAction = true)
@@ -310,14 +450,31 @@ fun WhereDidItGoApp(
         }
     }
 
-    fun runAssistant(raw: String) {
+    fun parseAssistant(raw: String): Pair<String, AssistantCommand> {
         val resolved = shortcuts[AssistantCommands.shortcutKey(raw)] ?: raw
         val command = AssistantCommands.parse(resolved, uiState.accounts.map { it.account }, uiState.expenseCategories,
             uiState.incomeCategories, uiState.debts.map { it.debt to it.remaining },
             focusedDebtId = focusedDebtId,
             transactions = uiState.allTransactions.map { it.transaction })
+        return resolved to command
+    }
+    fun editVoiceCorrection() {
+        assistantInput = inlineVoiceCorrection.orEmpty()
+        assistantHint = "Correct what I heard, then run the command."
+        inlineVoiceCorrection = null
+        inlineVoiceStatus = ""
+        showAssistant = true
+    }
+    fun runAssistant(raw: String, fromInlineVoice: Boolean = false) {
+        val (resolved, command) = parseAssistant(raw)
         showAssistant = false
-        fun notify(message: String) { puppySay(message); scope.launch { snackbarHostState.showSnackbar(message) } }
+        fun notify(message: String) {
+            if (fromInlineVoice) {
+                inlineVoiceStatus = message
+                if (puppyVoice) puppySpeaker.speak(message, assistantLanguage, companionConfig)
+            } else puppySay(message)
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
         when (command) {
             is AssistantCommand.AdjustAccount -> viewModel.recordAccountAdjustment(command.amount, command.category, command.account) { entry ->
                 if (entry == null) notify("Could not adjust the account")
@@ -349,7 +506,11 @@ fun WhereDidItGoApp(
             is AssistantCommand.AddCategory -> viewModel.recordAssistantEntry(command.amount, command.category, command.account) { entry ->
                 if (entry == null) notify("Could not record the transaction")
                 else {
-                    puppySay("Added ${CurrencyFormatter.format(entry.amount, uiState.preferences.currencyCode)} to ${command.category.name}")
+                    val message = "Added ${CurrencyFormatter.format(entry.amount, uiState.preferences.currencyCode)} to ${command.category.name}"
+                    if (fromInlineVoice) {
+                        inlineVoiceStatus = message
+                        if (puppyVoice) puppySpeaker.speak(message, assistantLanguage, companionConfig)
+                    } else puppySay(message)
                     scope.launch {
                     val result = snackbarHostState.showSnackbar(
                         "Added ${com.example.util.CurrencyFormatter.format(entry.amount, uiState.preferences.currencyCode)} to ${command.category.name} · ${command.account.name}",
@@ -363,7 +524,11 @@ fun WhereDidItGoApp(
             is AssistantCommand.ReduceTransaction -> viewModel.reduceTransaction(command.transaction, command.amount) { success ->
                 if (!success) notify("Transaction changed. Please try again.")
                 else {
-                    puppySay("Removed ${CurrencyFormatter.format(command.amount, uiState.preferences.currencyCode)} from the latest matching transaction")
+                    val message = "Removed ${CurrencyFormatter.format(command.amount, uiState.preferences.currencyCode)} from the latest matching transaction"
+                    if (fromInlineVoice) {
+                        inlineVoiceStatus = message
+                        if (puppyVoice) puppySpeaker.speak(message, assistantLanguage, companionConfig)
+                    } else puppySay(message)
                     scope.launch {
                     val result = snackbarHostState.showSnackbar(
                         "Removed ${com.example.util.CurrencyFormatter.format(command.amount, uiState.preferences.currencyCode)} from the latest matching transaction",
@@ -375,13 +540,32 @@ fun WhereDidItGoApp(
                 }
             }
             is AssistantCommand.Transfer -> {
+                val message = "Transfer recorded in app"
                 viewModel.saveTransaction(null, command.amount, TransactionType.TRANSFER, command.categoryId,
-                    command.from.id, command.to.id, "Transfer", DateUtils.todayEpochDay())
-                notify("Transfer recorded in app")
+                    command.from.id, command.to.id, "Transfer", DateUtils.todayEpochDay(), onSaved = { saved ->
+                        if (fromInlineVoice) {
+                            inlineVoiceStatus = message
+                            if (puppyVoice) puppySpeaker.speak(message, assistantLanguage, companionConfig)
+                        } else puppySay(message)
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(message, "Undo", duration = SnackbarDuration.Long)
+                            if (result == SnackbarResult.ActionPerformed) viewModel.deleteTransaction(saved)
+                        }
+                    })
             }
             is AssistantCommand.Expense -> with(command.entry) {
-                viewModel.saveTransaction(null, amount, type, categoryId, accountId, toAccountId, note, dateEpochDay, timeMinutes)
-                notify(if (type == TransactionType.INCOME) "Income recorded" else "Expense recorded")
+                val message = if (type == TransactionType.INCOME) "Income recorded" else "Expense recorded"
+                viewModel.saveTransaction(null, amount, type, categoryId, accountId, toAccountId, note, dateEpochDay, timeMinutes,
+                    onSaved = { saved ->
+                        if (fromInlineVoice) {
+                            inlineVoiceStatus = message
+                            if (puppyVoice) puppySpeaker.speak(message, assistantLanguage, companionConfig)
+                        } else puppySay(message)
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(message, "Undo", duration = SnackbarDuration.Long)
+                            if (result == SnackbarResult.ActionPerformed) viewModel.deleteTransaction(saved)
+                        }
+                    })
             }
             is AssistantCommand.RemoveDebt -> viewModel.removeDebtWithSnapshot(command.debt.id) { snapshot ->
                 if (snapshot == null) notify("Debt could not be removed")
@@ -407,18 +591,125 @@ fun WhereDidItGoApp(
             AssistantCommand.History -> { subScreen = AppSubScreen.SearchHistory }
             AssistantCommand.Settings -> { activeTab = MainTab.SETTINGS; subScreen = AppSubScreen.None }
             AssistantCommand.Transactions -> { activeTab = MainTab.TRANSACTIONS; subScreen = AppSubScreen.None }
+            AssistantCommand.FinanceNews -> openFinanceNews()
+            AssistantCommand.CompanionStudio -> showCompanionStudio = true
+            AssistantCommand.VoiceInput -> startInlineListening()
+            AssistantCommand.QuickAdd -> openQuickAdd()
+            AssistantCommand.AccountManager -> showAccountManager = true
+            AssistantCommand.CategoryManager -> showCategoryManager = true
+            AssistantCommand.BudgetManager -> showBudgetManager = true
+            AssistantCommand.Help -> {
+                assistantInput = ""
+                assistantHint = "Try: open settings, open analytics, show history, manage budgets, add a transaction, or show my balance."
+                showAssistant = true
+            }
             is AssistantCommand.Balance -> {
                 val balance = command.account?.let { account -> uiState.accounts.firstOrNull { it.account.id == account.id }?.balance }
                     ?: uiState.totalAccountsBalance
                 notify("${command.account?.name ?: "Total balance"}: ${com.example.util.CurrencyFormatter.format(balance, uiState.preferences.currencyCode)}")
             }
             is AssistantCommand.Clarify -> {
-                puppySay(command.message)
-                assistantInput = resolved; assistantHint = command.message; showAssistant = true
+                if (fromInlineVoice) {
+                    pendingVoiceContext = resolved
+                    inlineVoiceStatus = command.message
+                    scope.launch { snackbarHostState.showSnackbar(command.message) }
+                    if (puppyVoice) {
+                        puppySpeaker.speak(command.message, assistantLanguage, companionConfig,
+                            onFinished = { inlineFollowupKey++ })
+                    } else scope.launch { delay(600); inlineFollowupKey++ }
+                } else {
+                    puppySay(command.message)
+                    assistantInput = resolved; assistantHint = command.message; showAssistant = true
+                }
             }
         }
     }
 
+    LaunchedEffect(inlineVoiceResult) {
+        val result = inlineVoiceResult ?: return@LaunchedEffect
+        inlineVoiceResult = null
+        val previousAction = pendingVoiceAction
+        val previousContext = pendingVoiceContext
+        val candidates = result.second.hypotheses.mapNotNull { hypothesis ->
+            val corrected = VoiceTransactionParser.correctSpokenAdd(hypothesis.text).trim()
+            corrected.takeIf(String::isNotBlank)?.let { hypothesis to it }
+        }
+        if (candidates.isEmpty()) return@LaunchedEffect
+
+        val actionCandidate = if (previousAction == null && previousContext == null)
+            candidates.firstOrNull { VoiceTransactionParser.spokenAction(it.second) != null } else null
+        if (actionCandidate != null) {
+            val spokenAction = VoiceTransactionParser.spokenAction(actionCandidate.second) ?: return@LaunchedEffect
+            pendingVoiceAction = spokenAction
+            inlineVoiceStatus = "Say the amount, item, and account."
+            if (puppyVoice) {
+                puppySpeaker.speak("Tell me the amount, item and account.", assistantLanguage, companionConfig,
+                    onFinished = { inlineFollowupKey++ })
+            } else scope.launch { delay(600); inlineFollowupKey++ }
+            return@LaunchedEffect
+        }
+
+        data class ParsedCandidate(
+            val hypothesis: com.example.ui.components.SpeechHypothesis,
+            val transcript: String,
+            val fullCommand: String,
+            val command: AssistantCommand
+        )
+        val parsedCandidates = candidates.map { (hypothesis, transcript) ->
+            val fullCommand = when {
+                previousContext != null -> "$previousContext $transcript"
+                previousAction != null -> {
+                    val optionalAction = if (previousAction == "add") "|ad(?:\\s+only)?" else ""
+                    val prefix = Regex("^\\s*(?:${Regex.escape(previousAction)}$optionalAction)(?=\\s|$)", RegexOption.IGNORE_CASE)
+                    val details = prefix.find(transcript)?.let { transcript.substring(it.range.last + 1).trim() } ?: transcript
+                    "$previousAction $details"
+                }
+                else -> transcript
+            }
+            val (_, command) = parseAssistant(fullCommand)
+            ParsedCandidate(hypothesis, transcript, fullCommand, command)
+        }
+        val actionable = parsedCandidates.filter { it.command !is AssistantCommand.Clarify }
+        val selected = actionable.firstOrNull() ?: parsedCandidates.first()
+        val ambiguousMeanings = actionable.map { it.command }.distinct().size > 1
+        val lowConfidence = selected.hypothesis.confidence?.let { it < 0.45f } == true
+        val involvesMoney = actionable.any { it.command.isFinancialMutation() }
+        if ((ambiguousMeanings || lowConfidence) && involvesMoney) {
+            pendingVoiceAction = null
+            pendingVoiceContext = null
+            inlineVoiceCorrection = selected.fullCommand
+            inlineVoiceStatus = if (ambiguousMeanings) {
+                "I heard different versions. Tap here to correct: ${selected.transcript}"
+            } else {
+                "I may have misheard: ${selected.transcript}. Tap here to correct."
+            }
+            val reviewMessage = "I want to check what I heard before changing your money."
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(reviewMessage, "Edit", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) editVoiceCorrection()
+            }
+            return@LaunchedEffect
+        }
+
+        pendingVoiceAction = null
+        pendingVoiceContext = null
+        inlineVoiceStatus = "Processing…"
+        runAssistant(selected.fullCommand, fromInlineVoice = true)
+    }
+    LaunchedEffect(inlineFollowupKey) {
+        if (inlineFollowupKey > 0 && (pendingVoiceAction != null || pendingVoiceContext != null)) {
+            delay(300)
+            startInlineListening()
+        }
+    }
+
+    val inheritedLayoutDirection = LocalLayoutDirection.current
+    val appLayoutDirection = when {
+        FinanceUiText.isArabic(assistantLanguage) -> LayoutDirection.Rtl
+        assistantLanguage == AssistantLanguage.SYSTEM -> inheritedLayoutDirection
+        else -> LayoutDirection.Ltr
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
         if (companionConfig.backdrop != CompanionBackdropStyle.CLASSIC) {
@@ -472,10 +763,10 @@ fun WhereDidItGoApp(
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
+                                            contentDescription = FinanceUiText.label(tab.label, assistantLanguage)
                                         )
                                     },
-                                    label = { Text(tab.label) },
+                                    label = { Text(FinanceUiText.label(tab.label, assistantLanguage)) },
                                     modifier = Modifier.testTag("nav_rail_${tab.name.lowercase()}")
                                 )
                             }
@@ -583,7 +874,9 @@ fun WhereDidItGoApp(
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar("Sample data cleared")
                                                 }
-                                            }
+                                            },
+                                            onPuppyAnchorBounds = { key, rect -> puppyAnchorBounds[key] = rect },
+                                            assistantLanguage = assistantLanguage
                                         )
 
                                         MainTab.ANALYTICS -> InsightsScreen(
@@ -659,6 +952,7 @@ fun WhereDidItGoApp(
                 if (!useNavRail && subScreen != AppSubScreen.SearchHistory && subScreen != AppSubScreen.Debts) {
                     FloatingPillTabBar(
                         activeTab = activeTab,
+                        language = assistantLanguage,
                         onSelectTab = { tab ->
                             activeTab = tab
                             focusedDebtId = null
@@ -676,9 +970,12 @@ fun WhereDidItGoApp(
                     val hasBottomNav = !useNavRail && subScreen != AppSubScreen.SearchHistory && subScreen != AppSubScreen.Debts
                     RoamingPuppy(
                         config = companionConfig,
+                        mood = companionMood,
+                        travelTargetInRoot = companionTravelTarget,
+                        onTravelComplete = { companionTravelTarget = null },
                         roaming = puppyRoaming,
                         bottomNavigation = hasBottomNav,
-                        paused = showVoiceEntry || showAssistant || showQuickAddSheet || showCategoryManager || showAccountManager || showBudgetManager,
+                        paused = puppyListening || showAssistant || showQuickAddSheet || showCategoryManager || showAccountManager || showBudgetManager,
                         message = puppyMessage,
                         onDismissMessage = { puppyMessage = null },
                         onReport = {
@@ -693,17 +990,19 @@ fun WhereDidItGoApp(
                             puppyMessage = null; puppySpeaker.stop()
                             assistantInput = "$action "; assistantHint = ""; showAssistant = true
                         },
-                        onTextInput = { assistantInput = ""; assistantHint = ""; showAssistant = true },
-                        onShowMessage = {
-                            if (companionConfig.tapPower) {
-                                puppyMessage = PuppyMessage(System.nanoTime(), "Kamehameha! Choose an action or double tap to speak.", quickActions = true)
-                                puppySpeaker.speak("Kamehameha!", assistantLanguage, companionConfig)
-                            } else {
-                                puppyMessage = if (puppyMessage == null) PuppyMessage(System.nanoTime(),
-                                    "Choose an action or double tap to speak.", quickActions = true) else null
+                        onTextInput = {
+                            if (puppyListening) {
+                                inlineVoiceRecognizer.stop()
+                                puppyListening = false
                             }
+                            if (inlineVoiceCorrection != null) editVoiceCorrection()
+                            else { assistantInput = ""; assistantHint = ""; showAssistant = true }
                         },
-                        onOpenVoice = { puppyMessage = null; puppySpeaker.stop(); openVoiceEntry() }
+                        onShowMessage = {},
+                        onOpenVoice = ::toggleInlineListening,
+                        listening = puppyListening,
+                        voiceStatus = inlineVoiceStatus,
+                        language = assistantLanguage
                     )
                 }
             }
@@ -741,29 +1040,6 @@ fun WhereDidItGoApp(
                 try { newsItems = FinancialNews.refresh(assistantPrefs, force = true) } finally { newsLoading = false }
             }
         })
-    }
-    if (showVoiceEntry && !uiState.isLoading) {
-        com.example.ui.screens.VoiceEntrySheet(
-            state = uiState,
-            hasAudioPermission = voicePermissionGranted,
-            initialLanguage = assistantLanguage,
-            companion = companionConfig,
-            onDismiss = { showVoiceEntry = false },
-            onFallbackManual = { showVoiceEntry = false; openQuickAdd() },
-            onCommand = { raw -> showVoiceEntry = false; runAssistant(raw) },
-            onConfirmParsed = { entry ->
-                viewModel.saveTransaction(null, entry.amount, entry.type, entry.categoryId, entry.accountId,
-                    entry.toAccountId, entry.note, entry.dateEpochDay, entry.timeMinutes)
-                showVoiceEntry = false
-                scope.launch {
-                    snackbarHostState.showSnackbar(when (entry.type) {
-                        TransactionType.INCOME -> "Income recorded"
-                        TransactionType.TRANSFER -> "Transfer recorded"
-                        else -> "Expense recorded"
-                    })
-                }
-            }
-        )
     }
     if (showAssistant && !uiState.isLoading) {
         com.example.ui.screens.AssistantSheet(
@@ -930,11 +1206,13 @@ fun WhereDidItGoApp(
             } else null
         )
     }
+    }
 }
 
 @Composable
 private fun FloatingPillTabBar(
     activeTab: MainTab,
+    language: AssistantLanguage,
     onSelectTab: (MainTab) -> Unit,
     floatingBg: Color,
     borderColor: Color,
@@ -1003,12 +1281,12 @@ private fun FloatingPillTabBar(
                     ) {
                         Icon(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label,
+                            contentDescription = FinanceUiText.label(tab.label, language),
                             tint = iconTint,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = tab.label,
+                            text = FinanceUiText.label(tab.label, language),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium

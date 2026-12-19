@@ -34,7 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.MonthlySpendPoint
-import com.example.util.CurrencyFormatter
+import com.example.util.AssistantLanguage
+import com.example.util.FinanceUiText
 
 @Composable
 fun BalanceOverviewCard(
@@ -43,6 +44,7 @@ fun BalanceOverviewCard(
     expenses: Double,
     trend: List<MonthlySpendPoint>,
     currency: String,
+    language: AssistantLanguage = AssistantLanguage.ENGLISH,
     onOpenAnalytics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -63,7 +65,7 @@ fun BalanceOverviewCard(
         }
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Total balance", Modifier.weight(1f), color = white.copy(alpha = .82f),
+                Text(FinanceUiText.label("Total balance", language), Modifier.weight(1f), color = white.copy(alpha = .82f),
                     fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Box(Modifier.size(32.dp).clip(CircleShape).background(white.copy(alpha = .14f)),
                     contentAlignment = Alignment.Center) {
@@ -72,21 +74,21 @@ fun BalanceOverviewCard(
             }
             Spacer(Modifier.height(3.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(CurrencyFormatter.format(balance, currency), Modifier.weight(1f),
+                Text(FinanceUiText.money(balance, currency, language), Modifier.weight(1f),
                     color = white, fontSize = 30.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-1).sp)
                 Spacer(Modifier.width(8.dp))
                 NetFlowSparkline(trend, Modifier.width(78.dp).height(34.dp))
             }
-            Text("Across all accounts", color = white.copy(alpha = .72f), fontSize = 11.sp)
+            Text(FinanceUiText.label("Across all accounts", language), color = white.copy(alpha = .72f), fontSize = 11.sp)
             Spacer(Modifier.height(15.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(white.copy(alpha = .18f)))
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                FlowStat("Income", CurrencyFormatter.format(income, currency), true, Modifier.weight(1f))
+                FlowStat(FinanceUiText.label("Income", language), FinanceUiText.money(income, currency, language), true, Modifier.weight(1f))
                 Box(Modifier.width(1.dp).height(35.dp).background(white.copy(alpha = .18f)))
                 Spacer(Modifier.width(14.dp))
-                FlowStat("Expenses", CurrencyFormatter.format(expenses, currency), false, Modifier.weight(1f))
+                FlowStat(FinanceUiText.label("Expenses", language), FinanceUiText.money(expenses, currency, language), false, Modifier.weight(1f))
             }
         }
     }

@@ -60,85 +60,43 @@ private fun DrawScope.star(x: Float, y: Float, r: Float, color: Color) {
     drawPath(p, color)
 }
 
-private fun DrawScope.drawPuppyCostume(style: PuppyStyle, wave: Float) {
-    val accent = style.collar
-    val gold = Color(0xFFFFD678)
+private fun DrawScope.drawPuppyOutfit(style: PuppyStyle) {
+    val cloth = when (style) {
+        PuppyStyle.HONEY -> Color(0xFF416DA6)
+        PuppyStyle.COCOA -> Color(0xFF485C42)
+        PuppyStyle.SNOW -> Color(0xFF8A5E93)
+        PuppyStyle.CHARCOAL -> Color(0xFF343744)
+        PuppyStyle.CARAMEL -> Color(0xFFBB513F)
+        else -> Color(0xFF416DA6)
+    }
+    filled(shapePath {
+        moveTo(61f, 101f); quadraticTo(90f, 113f, 119f, 101f)
+        lineTo(127f, 134f); cubicTo(107f, 144f, 72f, 144f, 52f, 134f); close()
+    }, cloth)
     when (style) {
         PuppyStyle.HONEY -> {
-            rotate(wave * 5f, Offset(119f, 31f)) {
-                star(119f, 29f, 11f, gold)
-                drawCircle(Color.White, 2f, Offset(118f, 27f))
-            }
+            drawRoundRect(style.collar, Offset(75f, 119f), Size(31f, 11f), CornerRadius(4f))
+            drawCircle(Color.White.copy(alpha = .65f), 1.8f, Offset(90f, 124f))
         }
         PuppyStyle.COCOA -> {
-            drawCircle(gold, 10f, Offset(91f, 25f))
-            drawCircle(style.dark, 8f, Offset(95f, 22f))
-            star(107f, 22f, 4f, accent)
+            drawLine(Color(0xFFFFD678), Offset(90f, 110f), Offset(90f, 137f), 1.6f)
+            drawRoundRect(style.dark.copy(alpha = .75f), Offset(64f, 119f), Size(13f, 9f), CornerRadius(2f))
+            drawRoundRect(style.dark.copy(alpha = .75f), Offset(103f, 119f), Size(13f, 9f), CornerRadius(2f))
         }
         PuppyStyle.SNOW -> {
-            for ((x, y, r) in listOf(Triple(76f, 29f, 7f), Triple(85f, 23f, 9f), Triple(96f, 26f, 8f), Triple(105f, 30f, 6f)))
-                drawCircle(style.cream, r, Offset(x, y))
-            star(108f, 19f, 4f, accent)
+            drawLine(style.cream.copy(alpha = .8f), Offset(72f, 116f), Offset(108f, 116f), 2f)
+            for (y in listOf(121f, 128f, 135f)) drawCircle(Color(0xFFFFD678), 1.8f, Offset(90f, y))
         }
         PuppyStyle.CHARCOAL -> {
-            filled(shapePath {
-                moveTo(45f, 40f); quadraticTo(90f, 27f, 135f, 40f)
-                lineTo(134f, 48f); quadraticTo(90f, 37f, 46f, 48f); close()
-            }, accent)
-            filled(shapePath { moveTo(130f, 43f); lineTo(156f, 33f + wave * 2); lineTo(145f, 46f); close() }, accent)
-            drawCircle(style.dark, 3f, Offset(90f, 38f))
+            drawLine(style.collar, Offset(63f, 108f), Offset(116f, 137f), 4f, StrokeCap.Round)
+            drawRoundRect(style.dark, Offset(94f, 119f), Size(20f, 9f), CornerRadius(2f))
         }
         PuppyStyle.CARAMEL -> {
-            filled(shapePath {
-                moveTo(90f, 33f); cubicTo(76f, 27f, 83f, 19f, 88f, 13f)
-                quadraticTo(88f, 23f, 95f, 20f); quadraticTo(106f, 29f, 90f, 33f); close()
-            }, accent)
-            star(91f, 26f, 4f, gold)
+            drawLine(Color(0xFFFFD678), Offset(68f, 109f), Offset(71f, 136f), 2.2f)
+            drawLine(Color(0xFFFFD678), Offset(110f, 109f), Offset(113f, 136f), 2.2f)
+            drawCircle(Color.White.copy(alpha = .75f), 2f, Offset(90f, 126f))
         }
-        PuppyStyle.ROSE -> {
-            val c = Offset(112f, 29f)
-            for (i in 0..4) {
-                val a = i * 2 * PI / 5 + wave * .06
-                drawCircle(accent, 4.5f, Offset(c.x + cos(a).toFloat() * 6, c.y + sin(a).toFloat() * 6))
-            }
-            drawCircle(gold, 3.5f, c)
-        }
-        PuppyStyle.LAVENDER -> {
-            filled(shapePath {
-                moveTo(73f, 31f); quadraticTo(82f, 18f, 90f, 5f)
-                quadraticTo(96f, 20f, 109f, 31f); quadraticTo(90f, 36f, 73f, 31f); close()
-            }, style.dark)
-            star(91f, 22f, 6f, gold)
-        }
-        PuppyStyle.SKY -> {
-            for (x in listOf(72f, 105f)) {
-                drawCircle(style.dark, 10f, Offset(x, 33f))
-                drawCircle(accent, 7.5f, Offset(x, 33f))
-                drawLine(Color.White.copy(alpha = .8f), Offset(x - 4, 31f), Offset(x + 1, 28f), 2f, StrokeCap.Round)
-            }
-            drawLine(style.dark, Offset(81f, 33f), Offset(96f, 33f), 3f, StrokeCap.Round)
-        }
-        PuppyStyle.MINT -> {
-            filled(shapePath {
-                moveTo(90f, 33f); quadraticTo(73f, 29f, 73f, 17f)
-                quadraticTo(88f, 16f, 90f, 33f); close()
-            }, accent)
-            filled(shapePath {
-                moveTo(90f, 33f); quadraticTo(90f, 18f, 105f, 16f)
-                quadraticTo(107f, 29f, 90f, 33f); close()
-            }, style.dark)
-        }
-        PuppyStyle.PEACH -> {
-            filled(shapePath {
-                moveTo(103f, 31f); quadraticTo(89f, 16f, 83f, 21f)
-                quadraticTo(82f, 33f, 102f, 34f); close()
-            }, accent)
-            filled(shapePath {
-                moveTo(104f, 31f); quadraticTo(116f, 17f, 123f, 21f)
-                quadraticTo(125f, 33f, 105f, 34f); close()
-            }, accent)
-            drawCircle(gold, 4f, Offset(104f, 32f))
-        }
+        else -> Unit
     }
 }
 
@@ -191,6 +149,7 @@ fun PuppyMascot(modifier: Modifier = Modifier, interactive: Boolean = false,
                         quadraticTo(92f, 151f, 53f, 135f); close()
                     }, fur)
                     oval(cream, 70f, 103f, 43f, 37f)
+                    drawPuppyOutfit(style)
                     // Collar and brass tag
                     filled(shapePath {
                         moveTo(58f, 100f); quadraticTo(91f, 111f, 121f, 100f)
@@ -258,7 +217,6 @@ fun PuppyMascot(modifier: Modifier = Modifier, interactive: Boolean = false,
                             moveTo(90f, 82f); quadraticTo(95f, 88f, 100f, 82f)
                         }
                         drawPath(smile, outline, style = Stroke(1.7f, cap = StrokeCap.Round))
-                        drawPuppyCostume(style, wave)
                     }
                     // Front paws
                     for (x in listOf(58f, 103f)) {

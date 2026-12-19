@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -20,14 +21,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.util.AssistantLanguage
+import com.example.util.FinanceUiText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.util.AssistantLanguage
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -35,9 +40,16 @@ data class PuppyMessage(val id: Long, val text: String, val reportAction: Boolea
                         val quickActions: Boolean = false)
 
 class PuppySpeaker(private val context: Context) {
+    private data class PendingSpeech(
+        val text: String,
+        val language: AssistantLanguage,
+        val config: CompanionConfig,
+        val preview: Boolean,
+        val onFinished: (() -> Unit)?
+    )
     private var engine: TextToSpeech? = null
     private var ready = false
-    private var pending: Triple<String, AssistantLanguage, CompanionConfig>? = null
+    private var pending: PendingSpeech? = null
     private var player: MediaPlayer? = null
     var voices by mutableStateOf<List<DeviceVoice>>(emptyList())
         private set
@@ -51,16 +63,19 @@ class PuppySpeaker(private val context: Context) {
                 if (ready) voices = engine?.voices.orEmpty().map {
                     DeviceVoice(it.name, it.locale.toLanguageTag(), it.isNetworkConnectionRequired)
                 }.sortedWith(compareBy<DeviceVoice> { it.network }.thenBy { it.locale }.thenBy { it.name })
-                if (ready && enabled) pending?.let { speak(it.first, it.second, it.third) }
+                if (ready && enabled) pending?.let { speak(it.text, it.language, it.config, it.preview, it.onFinished) }
                 pending = null
             }
         }
     }
 
-    fun speak(text: String, language: AssistantLanguage, config: CompanionConfig, preview: Boolean = false) {
+    fun speak(
+        text: String, language: AssistantLanguage, config: CompanionConfig, preview: Boolean = false,
+        onFinished: (() -> Unit)? = null
+    ) {
         if ((!enabled && !preview) || text.isBlank()) return
         val tts = engine ?: return
-        if (!ready) { pending = Triple(text, language, config); return }
+        if (!ready) { pending = PendingSpeech(text, language, config, preview, onFinished); return }
         player?.release(); player = null; tts.stop()
         fun speakText() {
             val locale = Locale.forLanguageTag(language.locale)
@@ -68,7 +83,18 @@ class PuppySpeaker(private val context: Context) {
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US)
             tts.voices?.firstOrNull { it.name == config.voiceName }?.let { tts.setVoice(it) }
             tts.setPitch(config.voice.pitch); tts.setSpeechRate(config.voice.rate)
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "puppy-message")
+            val utteranceId = "puppy-message-${System.nanoTime()}"
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                private fun complete(id: String?) {
+                    if (id == utteranceId) Handler(Looper.getMainLooper()).post { onFinished?.invoke() }
+                }
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) = complete(utteranceId)
+                override fun onError(utteranceId: String?) = complete(utteranceId)
+                override fun onError(utteranceId: String?, errorCode: Int) = complete(utteranceId)
+            })
+            val resultCode = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            if (resultCode == TextToSpeech.ERROR) Handler(Looper.getMainLooper()).post { onFinished?.invoke() }
         }
         if (config.audioUri.isNotBlank()) {
             val clip = runCatching { MediaPlayer.create(context, Uri.parse(config.audioUri)) }.getOrNull()
@@ -109,10 +135,15 @@ fun RoamingPuppy(
     config: CompanionConfig, roaming: Boolean, bottomNavigation: Boolean,
     paused: Boolean, message: PuppyMessage?, onDismissMessage: () -> Unit, onReport: () -> Unit, onNews: () -> Unit,
     onQuickAction: (String) -> Unit,
-    onOpenVoice: () -> Unit, onTextInput: () -> Unit, onShowMessage: () -> Unit
+    onOpenVoice: () -> Unit, onTextInput: () -> Unit, onShowMessage: () -> Unit,
+    language: AssistantLanguage = AssistantLanguage.ENGLISH,
+    mood: CompanionMood = CompanionMood.IDLE,
+    travelTargetInRoot: Offset? = null, onTravelComplete: () -> Unit = {},
+    listening: Boolean = false, voiceStatus: String = ""
 ) {
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    var overlayBounds by remember { mutableStateOf(Rect.Zero) }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { overlayBounds = it.boundsInRoot() }) {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
         val size = with(density) { 64.dp.toPx() }
@@ -129,11 +160,24 @@ fun RoamingPuppy(
         val progress = remember { Animatable(0f) }
         val stops = remember { listOf(Offset(0f, 1f), Offset(0f, .57f), Offset(1f, .33f), Offset(1f, .78f), Offset(0f, .76f), Offset(1f, 1f)) }
         fun currentPosition(): Offset = draggedPosition ?: (origin + (target - origin) * progress.value)
-        LaunchedEffect(roaming, paused, message?.id, dragging) {
+        LaunchedEffect(roaming, paused, message?.id, dragging, travelTargetInRoot, overlayBounds) {
             origin = currentPosition()
             target = origin
             progress.snapTo(0f)
-            if (!roaming || paused || message != null || dragging) return@LaunchedEffect
+            if (!roaming || paused || dragging) return@LaunchedEffect
+            if (travelTargetInRoot != null && overlayBounds.width > 0f && overlayBounds.height > 0f) {
+                val desired = travelTargetInRoot - overlayBounds.topLeft
+                val travelOffset = with(density) { 36.dp.toPx() } * if (desired.x > width * .5f) -1f else 1f
+                val x = (desired.x + travelOffset - size * .5f - margin) / (width - size - margin * 2).coerceAtLeast(1f)
+                val y = (desired.y - size * .5f - margin) / (height - size - margin - bottom).coerceAtLeast(1f)
+                target = Offset(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+                progress.animateTo(1f, tween(1250, easing = FastOutSlowInEasing))
+                origin = target
+                progress.snapTo(0f)
+                onTravelComplete()
+                delay(2800)
+            }
+            if (message != null) return@LaunchedEffect
             var index = 0
             delay(if (recentlyDragged) 20000 else 6000)
             recentlyDragged = false
@@ -159,6 +203,7 @@ fun RoamingPuppy(
         }
         PuppyVoice(config = config, powered = config.ultraMode && message != null && !message.reportAction && !message.newsAction && !message.quickActions,
             onMessage = onShowMessage, onTextInput = onTextInput, onOpenVoice = onOpenVoice,
+            mood = mood, animateAvatar = roaming && !paused, listening = listening, statusText = voiceStatus,
             modifier = Modifier.align(Alignment.TopStart).graphicsLayer {
                 val frame = config.style.motionFrame(if (draggedPosition == null) progress.value else 0f)
                 translationX = puppyX() + with(density) { frame.x.dp.toPx() }
@@ -196,30 +241,39 @@ fun RoamingPuppy(
                     val above = puppyY() - bubbleHeight
                     translationY = (if (above >= margin) above else puppyY() + size)
                         .coerceIn(margin, (height - bubbleHeight - bottom).coerceAtLeast(margin))
-                }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                tonalElevation = 6.dp, shadowElevation = 5.dp
+                }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer, tonalElevation = 7.dp, shadowElevation = 8.dp
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(config.species.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary)
+                        Text(if (FinanceUiText.isArabic(language)) "المرافق" else config.species.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
                         IconButton(onClick = onDismissMessage, modifier = Modifier.size(26.dp)) {
                             Icon(Icons.Rounded.Close, "Dismiss message", Modifier.size(16.dp))
                         }
                     }
-                    Text(message.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(message.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
                         maxLines = if (message.newsAction) 3 else 5, overflow = TextOverflow.Ellipsis)
                     if (message.reportAction) TextButton(onClick = onReport, contentPadding = PaddingValues(0.dp)) {
-                        Text("View monthly report")
+                        Text(if (FinanceUiText.isArabic(language)) "عرض التقرير الشهري" else "View monthly report")
                     }
-                    if (message.newsAction) TextButton(onClick = onNews, contentPadding = PaddingValues(0.dp)) { Text("Read finance news") }
+                    if (message.newsAction) TextButton(onClick = onNews, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (FinanceUiText.isArabic(language)) "اقرأ الأخبار المالية" else "Read finance news")
+                    }
                     if (message.quickActions) {
-                        for (actions in listOf(listOf("Add", "Remove"), listOf("Transfer", "Change"))) {
+                        val actions = listOf(
+                            ("Add" to "إضافة") to "Add",
+                            ("Remove" to "حذف") to "Remove",
+                            ("Transfer" to "تحويل") to "Transfer",
+                            ("Change" to "تعديل") to "Change"
+                        )
+                        for (row in actions.chunked(2)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                actions.forEach { action ->
-                                    FilledTonalButton(onClick = { onQuickAction(action) }, modifier = Modifier.weight(1f),
+                                row.forEach { (labels, command) ->
+                                    FilledTonalButton(onClick = { onQuickAction(command) }, modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
-                                        Text(action, style = MaterialTheme.typography.labelMedium)
+                                        Text(if (FinanceUiText.isArabic(language)) labels.second else labels.first,
+                                            style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }

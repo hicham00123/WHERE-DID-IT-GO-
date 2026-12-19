@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -161,9 +162,19 @@ fun FinanceGlyph(key: String, label: String, modifier: Modifier = Modifier) {
             Box(modifier, contentAlignment = Alignment.Center) {
                 val visibleTint = if (MaterialTheme.colorScheme.background.luminance() > .5f)
                     lerp(tint, Color.Black, .38f) else tint
-                Icon(CategoryIcons.iconFor(key), contentDescription = label,
-                    tint = visibleTint, modifier = Modifier.fillMaxSize(.48f))
+                FinanceIcon(key, label, Modifier.fillMaxSize(.48f), visibleTint)
             }
         }
+    }
+}
+
+@Composable
+fun FinanceIcon(key: String, label: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface) {
+    val emoji = remember(key) { CategoryIcons.emojiFor(key) }
+    if (emoji != null) {
+        Text(emoji, modifier = modifier, textAlign = TextAlign.Center, color = tint,
+            style = MaterialTheme.typography.titleLarge, maxLines = 1)
+    } else {
+        Icon(CategoryIcons.iconFor(key), contentDescription = label, tint = tint, modifier = modifier)
     }
 }

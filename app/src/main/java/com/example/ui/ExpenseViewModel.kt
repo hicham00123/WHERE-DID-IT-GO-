@@ -666,7 +666,8 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         note: String,
         dateEpochDay: Long,
         timeMinutes: Int? = null,
-        subcategory: String = existing?.subcategory ?: ""
+        subcategory: String = existing?.subcategory ?: "",
+        onSaved: ((TransactionEntity) -> Unit)? = null
     ) {
         viewModelScope.launch {
             val entity = if (existing != null) {
@@ -697,7 +698,8 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                     isSample = false
                 )
             }
-            repository.addOrUpdateTransaction(entity)
+            val saved = repository.addOrUpdateTransaction(entity)
+            onSaved?.invoke(saved)
         }
     }
 

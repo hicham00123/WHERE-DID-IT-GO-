@@ -161,12 +161,7 @@ fun CategoryManagerSheet(
                                             .background(color.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = CategoryIcons.iconFor(cat.iconKey),
-                                            contentDescription = cat.name,
-                                            tint = color,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        FinanceIcon(cat.iconKey, cat.name, Modifier.size(22.dp), color)
                                     }
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Text(
@@ -233,6 +228,7 @@ fun CategoryEditDialog(
 ) {
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
     var iconKey by remember(existing) { mutableStateOf(existing?.iconKey ?: "other") }
+    var showEmojiPicker by remember { mutableStateOf(false) }
     var colorHex by remember(existing) { mutableLongStateOf(existing?.colorHex ?: CategoryIcons.colorPalette.first()) }
     var type by remember(existing, defaultType) { mutableStateOf(existing?.type ?: defaultType) }
     var budgetText by remember(existing) {
@@ -330,6 +326,10 @@ fun CategoryEditDialog(
                 }
 
                 Text("Icon", style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showEmojiPicker = true }) { Text("Choose emoji") }
+                    CategoryIcons.emojiFor(iconKey)?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -344,12 +344,8 @@ fun CategoryEditDialog(
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = choice.icon,
-                                    contentDescription = choice.label,
-                                    tint = if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                FinanceIcon(choice.key, choice.label, Modifier.size(22.dp),
+                                    if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -372,6 +368,13 @@ fun CategoryEditDialog(
             }
         }
     )
+    if (showEmojiPicker) {
+        EmojiPickerDialog(
+            selectedEmoji = CategoryIcons.emojiFor(iconKey),
+            onSelect = { iconKey = "emoji:$it"; showEmojiPicker = false },
+            onDismiss = { showEmojiPicker = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -385,6 +388,7 @@ fun AccountEditDialog(
 ) {
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
     var iconKey by remember(existing) { mutableStateOf(existing?.iconKey ?: "bank") }
+    var showEmojiPicker by remember { mutableStateOf(false) }
     var colorHex by remember(existing) { mutableLongStateOf(existing?.colorHex ?: 0xFF0F766E) }
     var balanceText by remember(existing) {
         mutableStateOf(
@@ -464,6 +468,10 @@ fun AccountEditDialog(
                 }
 
                 Text("Icon", style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showEmojiPicker = true }) { Text("Choose emoji") }
+                    CategoryIcons.emojiFor(iconKey)?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -478,12 +486,8 @@ fun AccountEditDialog(
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = choice.icon,
-                                    contentDescription = choice.label,
-                                    tint = if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                FinanceIcon(choice.key, choice.label, Modifier.size(22.dp),
+                                    if (selected) Color(colorHex) else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -524,6 +528,13 @@ fun AccountEditDialog(
             }
         }
     )
+    if (showEmojiPicker) {
+        EmojiPickerDialog(
+            selectedEmoji = CategoryIcons.emojiFor(iconKey),
+            onSelect = { iconKey = "emoji:$it"; showEmojiPicker = false },
+            onDismiss = { showEmojiPicker = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -594,12 +605,7 @@ fun AccountManagerSheet(
                                 .background(color),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = CategoryIcons.iconFor(acct.iconKey),
-                                contentDescription = acct.name,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            FinanceIcon(acct.iconKey, acct.name, Modifier.size(22.dp), Color.White)
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -755,12 +761,7 @@ fun BudgetManagerSheet(
                                     .background(color.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = CategoryIcons.iconFor(item.category.iconKey),
-                                    contentDescription = item.category.name,
-                                    tint = color,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                FinanceIcon(item.category.iconKey, item.category.name, Modifier.size(20.dp), color)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {

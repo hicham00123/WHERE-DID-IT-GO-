@@ -28,6 +28,14 @@ sealed class AssistantCommand {
     object History : AssistantCommand()
     object Settings : AssistantCommand()
     object Transactions : AssistantCommand()
+    object FinanceNews : AssistantCommand()
+    object CompanionStudio : AssistantCommand()
+    object VoiceInput : AssistantCommand()
+    object QuickAdd : AssistantCommand()
+    object AccountManager : AssistantCommand()
+    object CategoryManager : AssistantCommand()
+    object BudgetManager : AssistantCommand()
+    object Help : AssistantCommand()
     data class Clarify(val message: String) : AssistantCommand()
 }
 
@@ -45,6 +53,19 @@ object AssistantCommands {
     fun shortcutKey(raw: String): String = normalize(raw).trim().trimEnd('.', '!', '?', '،', '؟')
         .replace(Regex("\\s+"), " ")
 
+    fun isNavigationCommand(raw: String): Boolean {
+        val s = normalize(raw)
+        return listOf("settings", "parametres", "ajustes", "configuracion", "configuracoes", "einstellungen", "ayarlar", "设置", "設定", "설정", "настройки",
+            "analytics", "analysis", "analytique", "analisis", "analise", "分析", "аналитика", "التحليلات",
+            "transactions page", "show transactions", "dashboard", "home screen", "accueil", "transacciones", "交易", "取引", "거래", "операции",
+            "transaction history", "show history", "open history", "historique", "historial", "verlauf", "历史", "履歴", "기록", "история", "السجل",
+            "show debts", "open debts", "debt screen", "financial news", "market news", "actualites financieres", "noticias financieras", "财经新闻", "金融ニュース",
+            "companion studio", "customize companion", "voice input", "voice entry", "open voice input", "quick add", "open add form", "new transaction",
+            "open accounts", "show accounts", "manage accounts", "accounts page", "open categories", "show categories", "manage categories", "category manager",
+            "open budgets", "show budgets", "manage budgets", "budget manager", "monthly budgets", "help", "teach me", "show commands", "what can you do")
+            .any { has(s, it) }
+    }
+
     fun isDirectCommand(raw: String): Boolean {
         val s = normalize(raw.trim())
         return listOf("add", "record", "log", "remove", "delete", "erase", "extract", "subtract", "withdraw", "take away", "change", "swap", "move", "transfer", "move money", "repay",
@@ -60,6 +81,47 @@ object AssistantCommands {
         fun any(vararg words: String) = words.any { has(s, it) }
         if (any("not", "never", "don't", "dont", "ne pas", "لا", "مت"))
             return AssistantCommand.Clarify("I won't change anything. Please state the action you want without a negative instruction.")
+        if (any("settings", "open settings", "parametres", "الاعدادات", "ajustes", "configuracion", "configuracoes",
+                "einstellungen", "impostazioni", "ayarlar", "设置", "設定", "설정", "настройки", "instellingen", "सेटिंग्स"))
+            return AssistantCommand.Settings
+        if (any("analytics", "analysis", "open analytics", "analytique", "analisis", "analise", "analysen", "analisi",
+                "istatistikler", "统计", "分析", "분석", "аналитика", "analitika", "التحليلات"))
+            return AssistantCommand.Analytics
+        if (any("open transactions", "show transactions", "transactions page", "dashboard", "home screen", "accueil",
+                "transacciones", "transacoes", "transaktionen", "transazioni", "işlemler", "islemler", "交易", "取引",
+                "거래", "операции", "transacties", "المعاملات", "الحركات")) return AssistantCommand.Transactions
+        if (any("transaction history", "show history", "open history", "history page", "historique", "historial",
+                "histórico", "verlauf", "cronologia", "gecmis", "历史", "履歴", "기록", "история", "geschiedenis", "السجل"))
+            return AssistantCommand.History
+        if (any("show debts", "open debts", "debt screen", "debt history", "debt and owed", "mes dettes", "ديون", "الديون"))
+            return AssistantCommand.Debts
+        if (any("open finance news", "show finance news", "financial news", "market news", "news", "actualites financieres",
+                "noticias financieras", "finanznachrichten", "notizie finanziarie", "finansnyheter", "finans haberleri",
+                "财经新闻", "金融ニュース", "금융 뉴스", "финансовые новости", "أخبار مالية"))
+            return AssistantCommand.FinanceNews
+        if (any("companion studio", "open companion studio", "customize companion", "change companion", "studio compagnon",
+                "personalizar companero", "begleiter studio", "studio compagno", "companions aanpassen"))
+            return AssistantCommand.CompanionStudio
+        if (any("open voice input", "voice input", "voice entry", "start voice entry", "dictate transaction",
+                "saisie vocale", "entrada por voz", "spracheingabe", "inserimento vocale", "sesli giris",
+                "语音输入", "音声入力", "음성 입력", "голосовой ввод", "الادخال الصوتي"))
+            return AssistantCommand.VoiceInput
+        if (any("quick add", "open quick add", "open add form", "new transaction", "new expense form", "new income form",
+                "ajout rapide", "nuevo movimiento", "neue transaktion", "nuova transazione", "hizli ekle",
+                "快速添加", "新しい取引", "새 거래", "новая операция", "إضافة سريعة")) return AssistantCommand.QuickAdd
+        if (any("open accounts", "show accounts", "manage accounts", "accounts page", "comptes", "cuentas", "konten",
+                "conti", "hesaplar", "账户", "口座", "계좌", "счета", "rekeningen", "الحسابات"))
+            return AssistantCommand.AccountManager
+        if (any("open categories", "show categories", "manage categories", "category manager", "categories page", "categories",
+                "catégories", "categorias", "kategorien", "categorie", "kategoriler", "分类", "カテゴリ", "카테고리",
+                "категории", "categorieen", "الفئات", "التصنيفات")) return AssistantCommand.CategoryManager
+        if (any("open budgets", "show budgets", "manage budgets", "budget manager", "monthly budgets", "budgets",
+                "budgets mensuels", "presupuestos", "budgets monatlich", "budget mensili", "aylik butceler",
+                "预算", "予算", "예산", "бюджеты", "maandbudgetten", "الميزانيات"))
+            return AssistantCommand.BudgetManager
+        if (any("help", "teach me", "show commands", "what can you do", "command examples", "learn commands",
+                "aide", "ayuda", "hilfe", "aiuto", "yardim", "帮助", "ヘルプ", "도움말", "помощь", "مساعدة"))
+            return AssistantCommand.Help
         fun accountsIn(part: String): List<AccountEntity> {
             val aliases = mapOf(
                 "cash" to listOf("cash", "cash wallet", "wallet", "liquide", "especes", "كاش", "الكاش", "بالكاش", "نقدا"),
@@ -83,12 +145,19 @@ object AssistantCommands {
         val refersToCurrent = any("this debt", "this record", "cette dette", "هاد الدين", "هذا الدين")
         val debt = if (debtMatches.isEmpty() && refersToCurrent) debts.singleOrNull { it.first.id == focusedDebtId }
             else debtMatches.singleOrNull()
-        val addIntent = any("add", "record", "log", "ajoute", "ajouter", "سجل", "زيد")
-        val removeIntent = any("delete", "remove", "erase", "extract", "subtract", "withdraw", "take away", "supprime", "supprimer", "حيد", "مسح", "احذف")
+        val addIntent = any("add", "record", "log", "ajoute", "ajouter", "agrega", "agregar", "anade", "adicionar",
+            "hinzufugen", "hinzufuegen", "aggiungi", "aggiungere", "toevoegen", "ekle", "добавить", "добавь",
+            "添加", "追加", "추가", "जोड़ें", "جودي", "سجل", "زيد")
+        val removeIntent = any("delete", "remove", "erase", "extract", "subtract", "withdraw", "take away", "supprime", "supprimer",
+            "eliminar", "borrar", "quitar", "entfernen", "loschen", "rimuovi", "elimina", "sil", "удалить", "删除", "削除", "삭제",
+            "हटाएं", "حيد", "مسح", "احذف")
+        val parsedVoiceEntry = if (commandAmount != null && (addIntent || removeIntent))
+            VoiceTransactionParser.parse(raw, accounts, expenses, incomes)?.takeIf { it.categoryRecognized }
+        else null
         val categoryMatches = (incomes + expenses).filter { category ->
             has(s, category.name) || (category.iconKey == "salary" &&
                 listOf("salary", "sallary", "sallery", "salaire", "راتب", "الراتب", "صالير", "salair", "خلصه")
-                    .any { has(s, it) })
+                    .any { has(s, it) }) || category.id == parsedVoiceEntry?.categoryId
         }
         val specificCategories = categoryMatches.filter { candidate -> categoryMatches.none { other ->
             other.id != candidate.id && other.name.length > candidate.name.length && has(normalize(other.name), candidate.name)
@@ -135,6 +204,14 @@ object AssistantCommands {
                     ?.accountId?.let { id -> accounts.firstOrNull { it.id == id } }
                 val account = explicitAccount ?: recentAccount ?: accounts.firstOrNull()
                     ?: return AssistantCommand.Clarify("Add an account first.")
+                if (parsedVoiceEntry != null) {
+                    val afterFor = Regex("(?i)\\bfor\\s+(.+?)(?=\\s+(?:from|with|using|paid|today|yesterday)\\b|$)")
+                        .find(raw)?.groupValues?.get(1)?.trim()?.take(100)
+                    return AssistantCommand.Expense(parsedVoiceEntry.copy(
+                        note = afterFor?.takeIf { it.isNotBlank() } ?: parsedVoiceEntry.note,
+                        accountId = account.id
+                    ))
+                }
                 return AssistantCommand.AddCategory(commandAmount, category, account)
             }
             val matching = transactions.filter { it.id > 0 && it.categoryId == category.id &&
@@ -193,18 +270,13 @@ object AssistantCommands {
                 AssistantCommand.Repay(debt.first, value, account)
             else AssistantCommand.Clarify("Specify the debt name, repayment amount and account. The amount cannot exceed the outstanding debt.")
         }
-        if (any("analytics", "analysis", "analytique", "التحليلات")) return AssistantCommand.Analytics
-        if (any("show debts", "debt history", "debt and owed", "mes dettes", "الديون")) return AssistantCommand.Debts
-        if (any("transaction history", "show history", "open history", "historique")) return AssistantCommand.History
-        if (any("settings", "parametres", "الاعدادات")) return AssistantCommand.Settings
-        if (any("show transactions", "open transactions", "dashboard", "accueil")) return AssistantCommand.Transactions
         if (any("balance", "solde", "الرصيد", "رصيد")) {
             val account = accountIn(s)
             if (account == null && any("balance of", "solde de", "رصيد حساب"))
                 return AssistantCommand.Clarify("Which account balance do you mean?")
             return AssistantCommand.Balance(account)
         }
-        if (any("ate", "eat", "bought", "buy", "purchase", "paid for", "spent on", "received", "earned", "mange", "achete", "توصلت", "كليت", "اكلت", "شريت", "خديت", "طلبت", "add expense", "record expense", "log expense", "add", "record", "log", "ajoute", "سجل", "زيد")) {
+        if (any("ate", "eat", "bought", "buy", "purchase", "paid for", "spent on", "received", "earned", "mange", "achete", "gaste", "compre", "pague", "gasté", "recibi", "gané", "ausgegeben", "gekauft", "erhalten", "speso", "comprato", "ricevuto", "harcadim", "aldim", "aldim", "harcadım", "harcadı", "花了", "買った", "使いました", "썼어요", "샀어요", "потратил", "купил", "जोड़ें", "खर्च", "получил", "توصلت", "كليت", "اكلت", "شريت", "خديت", "طلبت", "add expense", "record expense", "log expense", "add", "record", "log", "ajoute", "agregar", "adicionar", "hinzufugen", "hinzufuegen", "aggiungi", "toevoegen", "ekle", "добавить", "добавь", "添加", "追加", "추가", "سجل", "زيد")) {
             if (any("debt", "dette", "دين", "الدين"))
                 return AssistantCommand.Clarify("Use Debt & owed to add a new debt.")
             val entry = VoiceTransactionParser.parse(raw, accounts, expenses, incomes)

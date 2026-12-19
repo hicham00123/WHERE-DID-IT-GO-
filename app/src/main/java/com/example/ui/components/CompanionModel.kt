@@ -222,6 +222,8 @@ class CompanionModel(species: CompanionSpecies, style: PuppyStyle) {
             CompanionPower.FIRE -> intArrayOf(0xffff5b24.toInt(),0xffffc64d.toInt(),0xffffed9e.toInt())
             CompanionPower.LIGHTNING -> intArrayOf(0xff75b9ff.toInt(),0xffe3f6ff.toInt(),0xffb18aff.toInt())
             CompanionPower.STAR -> intArrayOf(0xffffd268.toInt(),0xfffff1a8.toInt(),0xfff6a4e2.toInt())
+            CompanionPower.SUPER_SAIYAN -> intArrayOf(0xffffc928.toInt(),0xfffff3a5.toInt(),0xffff8c24.toInt())
+            CompanionPower.ULTRA_INSTINCT -> intArrayOf(0xffb7ccff.toInt(),0xfff3f7ff.toInt(),0xffa995ff.toInt())
             else -> intArrayOf(0xff71efff.toInt(),0xffd9e8ff.toInt(),0xffac96ff.toInt())
         }
         paint.style = Paint.Style.STROKE; paint.strokeWidth = w*.012f

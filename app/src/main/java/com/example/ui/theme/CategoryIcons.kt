@@ -86,5 +86,8 @@ object CategoryIcons {
         return allChoices.firstOrNull { it.key == key }?.icon ?: Icons.Rounded.Category
     }
 
+    fun emojiFor(key: String): String? = key.takeIf { it.startsWith("emoji:") }
+        ?.removePrefix("emoji:")?.takeIf(String::isNotBlank)
+
     fun colorFor(hex: Long): Color = Color(hex)
 }

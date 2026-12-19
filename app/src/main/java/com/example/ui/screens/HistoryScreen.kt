@@ -53,6 +53,7 @@ import com.example.ui.ExpenseUiState
 import com.example.ui.HistoryDateFilter
 import com.example.ui.HistoryTypeFilter
 import com.example.ui.components.CalmCard
+import com.example.ui.components.FinanceIcon
 import com.example.ui.components.SwipeableTransactionRow
 import com.example.ui.theme.CategoryIcons
 import com.example.ui.theme.LocalFinanceColors
@@ -214,12 +215,7 @@ fun HistoryScreen(
                                 )
                             },
                             leadingIcon = {
-                                Icon(
-                                    imageVector = CategoryIcons.iconFor(cat.iconKey),
-                                    contentDescription = null,
-                                    tint = catColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                FinanceIcon(cat.iconKey, cat.name, Modifier.size(16.dp), catColor)
                             },
                             label = { Text(cat.name) }
                         )

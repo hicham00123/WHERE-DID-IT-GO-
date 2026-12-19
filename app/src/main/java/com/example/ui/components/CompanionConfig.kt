@@ -8,7 +8,7 @@ enum class CompanionVoicePreset(val label: String, val pitch: Float, val rate: F
 }
 
 data class CompanionConfig(
-    val species: CompanionSpecies = CompanionSpecies.PUPPY,
+    val species: CompanionSpecies = CompanionSpecies.SAIYAN,
     val style: PuppyStyle = PuppyStyle.HONEY,
     val power: CompanionPower = CompanionPower.AUTO,
     val backdrop: CompanionBackdropStyle = CompanionBackdropStyle.CLASSIC,
@@ -18,17 +18,19 @@ data class CompanionConfig(
     val ultraMode: Boolean = true,
     val news: Boolean = true,
     val tapPower: Boolean = true
-) {
+) : java.io.Serializable {
     companion object {
         fun load(prefs: SharedPreferences): CompanionConfig {
             fun <T> read(key: String, fallback: T, parse: (String) -> T): T = runCatching {
                 parse(prefs.getString(key, "") ?: "")
             }.getOrDefault(fallback)
             return CompanionConfig(
-                species = read("companion_species", CompanionSpecies.PUPPY, CompanionSpecies::valueOf),
-                style = read("puppy_style", PuppyStyle.HONEY, PuppyStyle::valueOf),
+                species = read("companion_species", CompanionSpecies.SAIYAN, CompanionSpecies::valueOf)
+                    .takeIf { it in CompanionSpecies.availableForSelection } ?: CompanionSpecies.SAIYAN,
+                style = read("puppy_style", PuppyStyle.HONEY, PuppyStyle::valueOf)
+                    .takeIf { it in PuppyStyle.availableForSelection } ?: PuppyStyle.HONEY,
                 power = read("companion_power", CompanionPower.AUTO, CompanionPower::valueOf),
-                backdrop = read("companion_backdrop", CompanionBackdropStyle.CLASSIC, CompanionBackdropStyle::valueOf),
+                backdrop = CompanionBackdropStyle.CLASSIC,
                 voice = read("companion_voice", CompanionVoicePreset.ANIME_GIRL, CompanionVoicePreset::valueOf),
                 voiceName = prefs.getString("companion_voice_name", "") ?: "",
                 audioUri = prefs.getString("companion_audio", "") ?: "",

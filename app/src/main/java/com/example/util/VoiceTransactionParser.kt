@@ -32,6 +32,29 @@ object VoiceTransactionParser {
         .map { if (it in '٠'..'٩') ('0'.code + it.code - '٠'.code).toChar()
             else if (it in '۰'..'۹') ('0'.code + it.code - '۰'.code).toChar() else it }.joinToString("")
 
+    fun spokenAction(transcript: String): String? {
+        val phrase = normalize(transcript).trim().trimEnd('.', '!', '?', '،', '؟').replace(Regex("\\s+"), " ")
+        val action = when (phrase) {
+            "ad", "ad only", "add only" -> "add"
+            "add", "record", "log", "ajoute", "ajouter", "agrega", "agregar", "anade", "adicionar", "hinzufugen", "hinzufuegen",
+            "aggiungi", "aggiungere", "toevoegen", "ekle", "добавить", "добавь", "添加", "追加", "추가", "जोड़ें", "سجل", "زيد" -> "add"
+            "remove", "delete", "erase", "supprime", "supprimer", "eliminar", "borrar", "quitar", "entfernen", "loschen",
+            "rimuovi", "elimina", "sil", "удалить", "删除", "削除", "삭제", "हटाएं", "حيد", "مسح", "احذف" -> "remove"
+            "transfer", "vire", "virer", "transfere", "transfert", "transferir", "transfiere", "uberweisen", "überweisen",
+            "trasferisci", "aktar", "перевести", "转账", "振込", "이체", "حول", "تحويل" -> "transfer"
+            "change", "swap", "cambia", "cambiar", "cambiar", "ander", "aendern", "modifica", "degistir", "変更", "변경", "изменить" -> "change"
+            "extract", "subtract", "withdraw", "take away", "retirer", "retira", "abheben", "preleva", "çek", "снять", "取出", "引き出す", "인출" -> "extract"
+            else -> phrase
+        }
+        return action.takeIf { it in setOf("add", "remove", "transfer", "change", "extract", "subtract") }
+    }
+
+    fun correctSpokenAdd(transcript: String): String {
+        val alias = Regex("(?i)^\\s*ad(?:\\s+only)?(?=\\s|$)").find(transcript) ?: return transcript
+        val remainder = transcript.substring(alias.range.last + 1).trimStart()
+        return if (remainder.isEmpty()) "add" else "add $remainder"
+    }
+
     private fun containsPhrase(text: String, phrase: String): Boolean =
         Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(normalize(phrase)) + "(?![\\p{L}\\p{N}])")
             .containsMatchIn(text)
@@ -116,17 +139,17 @@ object VoiceTransactionParser {
     }
 
     private val keywords = listOf(
-        "coffee" to listOf("coffee", "cafe", "café", "قهوه", "9hwa", "atay", "أتاي", "tea", "espresso"),
-        "transport" to listOf("taxi", "طاكسي", "طاكسي", "bus", "طوبيس", "uber", "train", "tram", "fuel", "essence", "بنزين", "transport"),
-        "groceries" to listOf("groceries", "supermarket", "market", "supermarché", "bread", "khobz", "خبز", "milk", "حليب"),
-        "bills" to listOf("bill", "rent", "electricity", "internet", "facture", "كراء", "ضو"),
-        "shopping" to listOf("clothes", "shoes", "shopping", "vetements", "ملابس", "حوايج"),
-        "health" to listOf("doctor", "pharmacy", "medicine", "pharmacie", "طبيب", "صيدليه"),
-        "entertainment" to listOf("cinema", "movie", "game", "netflix", "سينما"),
+        "coffee" to listOf("coffee", "cafe", "café", "قهوه", "9hwa", "atay", "أتاي", "tea", "espresso", "café con leche", "kaffee", "caffè", "コーヒー", "커피", "кофе"),
+        "transport" to listOf("taxi", "طاكسي", "bus", "طوبيس", "uber", "train", "tram", "fuel", "essence", "بنزين", "transport", "transporte", "zug", "trasporto", "ulaşim", "ulasim", "交通", "транспорт"),
+        "groceries" to listOf("groceries", "supermarket", "market", "supermarché", "bread", "khobz", "خبز", "milk", "حليب", "comestibles", "supermercado", "lebensmittel", "spesa", "bakkal", "食料品", "식료품", "продукты", "boodschappen"),
+        "bills" to listOf("bill", "rent", "electricity", "internet", "facture", "كراء", "ضو", "alquiler", "facturas", "miete", "rechnungen", "bollette", "fatura", "rechnung", "請求書", "요금", "счета", "rekening"),
+        "shopping" to listOf("clothes", "shoes", "shopping", "vetements", "ملابس", "حوايج", "ropa", "compras", "kleidung", "vestiti", "alışveriş", "alisveris", "购物", "買い物", "쇼핑", "покупки"),
+        "health" to listOf("doctor", "pharmacy", "medicine", "pharmacie", "طبيب", "صيدليه", "médico", "farmacia", "arzt", "apotheke", "farmaco", "eczane", "药店", "病院", "약국", "аптека"),
+        "entertainment" to listOf("cinema", "movie", "game", "netflix", "سينما", "cine", "película", "kino", "film", "映画", "영화", "кино"),
         "food" to listOf("food", "meal", "lunch", "dinner", "breakfast", "restaurant", "tajine", "tagine", "tajin",
             "tanjine", "fish", "seafood", "pizza", "burger", "sandwich", "poulet", "poisson", "repas", "manger",
             "طاجين", "طاجن", "سمك", "حوت", "كولشي", "ماكله", "اكل", "غدا", "عشا", "فطور", "tajin", "hout", "lmakla",
-            "ate", "eat", "mange", "كليت", "اكلت")
+            "ate", "eat", "mange", "comida", "desayuno", "almuerzo", "cena", "comida", "essen", "mittagessen", "cibo", "pranzo", "cena", "yemek", "食物", "午餐", "食事", "음식", "еда", "обед", "भोजन", "खाना", "كليت", "اكلت")
     )
     private val accountAliases = mapOf(
         "cash" to listOf("cash", "الكاش", "كاش", "بالكاش", "نقدا", "نقد", "especes", "liquide", "lcash", "flous", "فلوس"),
@@ -156,14 +179,18 @@ object VoiceTransactionParser {
         val account = numbered ?: matchedAccounts.firstOrNull()
         fun <T> exact(items: List<T>, name: (T) -> String): T? =
             items.filter { containsPhrase(text, name(it)) }.maxByOrNull { name(it).length }
+        val incomeWords = listOf("received", "earned", "salary", "salaire", "recibi", "gané", "ingreso", "sueldo", "erhalten", "gehalt", "verdient",
+            "ricevuto", "stipendio", "gelir", "maaş", "maas", "kazandim", "收入", "給料", "収入", "수입", "получил", "зарплата", "आय", "वेतन",
+            "توصلت", "راتب", "الراتب", "خلصوني")
+        val incomeIntentWord = incomeWords.any { containsPhrase(text, it) }
         val income = exact(incomeCategories) { it.name } ?: incomeCategories.firstOrNull {
-            it.iconKey == "salary" && listOf("salary", "salaire", "راتب", "صالير", "salair", "خلصه").any { w -> containsPhrase(text, w) }
+            (it.iconKey == "salary" && (incomeWords + listOf("صالير", "salair", "خلصه")).any { w -> containsPhrase(text, w) }) || incomeIntentWord
         }
         val keyword = keywords.firstOrNull { (_, words) -> words.any { containsPhrase(text, it) } }?.first
         val expense = exact(expenseCategories) { it.name } ?: keyword?.let { key ->
             expenseCategories.firstOrNull { it.iconKey == key || normalize(it.name) == key }
         }
-        val incomeIntent = income != null && (expense == null || listOf("received", "salary", "salaire", "توصلت", "خلصوني").any { containsPhrase(text, it) })
+        val incomeIntent = income != null && (expense == null || incomeIntentWord)
         val date = if (listOf("yesterday", "hier", "البارح", "lbareh", "lbare7").any { containsPhrase(text, it) })
             DateUtils.addDays(DateUtils.todayEpochDay(), -1) else DateUtils.todayEpochDay()
         val clock = timePattern.find(text)

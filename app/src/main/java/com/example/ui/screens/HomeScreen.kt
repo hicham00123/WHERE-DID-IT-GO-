@@ -108,8 +108,8 @@ import com.example.ui.components.MiniSevenDayBarChart
 import com.example.ui.components.SwipeableTransactionRow
 import com.example.ui.theme.CategoryIcons
 import com.example.ui.theme.LocalFinanceColors
-import com.example.util.CurrencyFormatter
-import com.example.util.DateUtils
+import com.example.util.AssistantLanguage
+import com.example.util.FinanceUiText
 import com.example.util.VoiceTransactionParser
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -150,6 +150,8 @@ fun HomeScreen(
     onOpenDebts: () -> Unit,
     onClearSampleData: () -> Unit,
     onOpenAnalytics: () -> Unit,
+    onPuppyAnchorBounds: (String, Rect) -> Unit = { _, _ -> },
+    assistantLanguage: AssistantLanguage = AssistantLanguage.ENGLISH,
     modifier: Modifier = Modifier,
 ) {
     val financeColors = LocalFinanceColors.current
@@ -209,7 +211,7 @@ fun HomeScreen(
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Transactions",
+                            text = FinanceUiText.label("Transactions", assistantLanguage),
                             style = MaterialTheme.typography.displayMedium.copy(
                                 fontSize = if (isCompactPhone) 27.sp else 30.sp,
                                 fontWeight = FontWeight.Bold
@@ -218,7 +220,7 @@ fun HomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(DateUtils.formatMonthYear(state.selectedMonthEpochDay),
+                        Text(FinanceUiText.monthYear(state.selectedMonthEpochDay, assistantLanguage),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelLarge)
                     }
@@ -251,6 +253,7 @@ fun HomeScreen(
                     expenses = state.monthSpent,
                     trend = state.monthlyTrend,
                     currency = currency,
+                    language = assistantLanguage,
                     onOpenAnalytics = onOpenAnalytics
                 )
             }
@@ -258,8 +261,9 @@ fun HomeScreen(
             // SECTION 1: Income sources
             item {
                 SectionHeaderRow(
-                    title = "Income sources",
-                    totalText = CurrencyFormatter.format(state.monthIncome, currency),
+                    title = FinanceUiText.label("Income sources", assistantLanguage),
+                    totalText = FinanceUiText.money(state.monthIncome, currency, assistantLanguage),
+                    language = assistantLanguage,
                     expanded = incomeExpanded,
                     onToggle = { incomeExpanded = !incomeExpanded }
                 )
@@ -285,8 +289,8 @@ fun HomeScreen(
                                     if (entry != null) {
                                         val isBeingDragged = (activeDrag?.source as? DragSource.FromIncome)?.category?.id == entry.category.id
                                         DraggableCircleTile(
-                                            label = entry.category.name,
-                                            amountText = CurrencyFormatter.format(entry.amountThisMonth, currency),
+                                            label = FinanceUiText.category(entry.category.name, entry.category.iconKey, assistantLanguage),
+                                            amountText = FinanceUiText.money(entry.amountThisMonth, currency, assistantLanguage),
                                             iconKey = entry.category.iconKey,
                                             color = CategoryIcons.colorFor(entry.category.colorHex),
                                             circleSize = circleSize,
@@ -294,6 +298,7 @@ fun HomeScreen(
                                             isDropHighlighted = false,
                                             progressRatio = null,
                                             onTap = { onOpenCategoryDetail(entry.category) },
+                                            onBoundsChanged = { rect -> onPuppyAnchorBounds("category:${entry.category.id}", rect) },
                                             onDragStart = { startInRoot ->
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 activeDrag = ActiveDragState(
@@ -352,8 +357,9 @@ fun HomeScreen(
             // SECTION 2: Accounts
             item {
                 SectionHeaderRow(
-                    title = "Accounts",
-                    totalText = CurrencyFormatter.format(state.totalAccountsBalance, currency),
+                    title = FinanceUiText.label("Accounts", assistantLanguage),
+                    totalText = FinanceUiText.money(state.totalAccountsBalance, currency, assistantLanguage),
+                    language = assistantLanguage,
                     expanded = accountsExpanded,
                     onToggle = { accountsExpanded = !accountsExpanded }
                 )
@@ -381,8 +387,8 @@ fun HomeScreen(
                                         val isBeingDragged = (activeDrag?.source as? DragSource.FromAccount)?.account?.id == entry.account.id
                                         val isHighlighted = hoveredTarget == key
                                         DraggableCircleTile(
-                                            label = entry.account.name,
-                                            amountText = CurrencyFormatter.format(entry.balance, currency),
+                                            label = FinanceUiText.category(entry.account.name, entry.account.iconKey, assistantLanguage),
+                                            amountText = FinanceUiText.money(entry.balance, currency, assistantLanguage),
                                             iconKey = entry.account.iconKey,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             circleSize = circleSize,
@@ -391,7 +397,10 @@ fun HomeScreen(
                                             isDropHighlighted = isHighlighted,
                                             progressRatio = null,
                                             onTap = { onOpenAccountDetail(entry.account) },
-                                            onBoundsChanged = { rect -> targetBounds[key] = rect },
+                                            onBoundsChanged = { rect ->
+                                                targetBounds[key] = rect
+                                                onPuppyAnchorBounds("account:${entry.account.id}", rect)
+                                            },
                                             onDragStart = { startInRoot ->
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 activeDrag = ActiveDragState(
@@ -462,8 +471,9 @@ fun HomeScreen(
             // SECTION 3: Expenses
             item {
                 SectionHeaderRow(
-                    title = "Expenses",
-                    totalText = CurrencyFormatter.format(state.monthSpent, currency),
+                    title = FinanceUiText.label("Expenses", assistantLanguage),
+                    totalText = FinanceUiText.money(state.monthSpent, currency, assistantLanguage),
+                    language = assistantLanguage,
                     expanded = expensesExpanded,
                     onToggle = { expensesExpanded = !expensesExpanded }
                 )
@@ -493,11 +503,15 @@ fun HomeScreen(
                                             summary = entry,
                                             monthTotalSpent = state.monthSpent,
                                             currencyCode = currency,
+                                            assistantLanguage = assistantLanguage,
                                             circleSize = circleSize,
                                             isDropHighlighted = isHighlighted,
                                             isDragTarget = activeDrag?.source is DragSource.FromAccount,
                                             onTap = { onOpenCategoryDetail(entry.category) },
-                                            onBoundsChanged = { rect -> targetBounds[key] = rect },
+                                            onBoundsChanged = { rect ->
+                                                targetBounds[key] = rect
+                                                onPuppyAnchorBounds("category:${entry.category.id}", rect)
+                                            },
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("expense_tile_${entry.category.id}")
@@ -530,9 +544,9 @@ fun HomeScreen(
                             Icon(Icons.Rounded.Handshake, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Money owed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("You owe " + CurrencyFormatter.format(owe, currency) + " · Owed to you " +
-                                CurrencyFormatter.format(owed, currency), style = MaterialTheme.typography.bodySmall,
+                            Text(FinanceUiText.label("Money owed", assistantLanguage), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(FinanceUiText.label("You owe", assistantLanguage) + " " + FinanceUiText.money(owe, currency, assistantLanguage) + " · " + FinanceUiText.label("Owed to you", assistantLanguage) + " " +
+                                FinanceUiText.money(owed, currency, assistantLanguage), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text("›", style = MaterialTheme.typography.headlineSmall)
@@ -546,11 +560,11 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MiniSummaryPill("Today", CurrencyFormatter.formatCompact(state.spentToday, currency), Modifier.weight(1f))
-                    MiniSummaryPill("Week", CurrencyFormatter.formatCompact(state.spentThisWeek, currency), Modifier.weight(1f))
+                    MiniSummaryPill(FinanceUiText.label("Today", assistantLanguage), FinanceUiText.compactMoney(state.spentToday, currency, assistantLanguage), Modifier.weight(1f))
+                    MiniSummaryPill(FinanceUiText.label("Week", assistantLanguage), FinanceUiText.compactMoney(state.spentThisWeek, currency, assistantLanguage), Modifier.weight(1f))
                     MiniSummaryPill(
-                        "Left",
-                        CurrencyFormatter.formatCompact(state.balanceRemainingThisMonth, currency),
+                        FinanceUiText.label("Left", assistantLanguage),
+                        FinanceUiText.compactMoney(state.balanceRemainingThisMonth, currency, assistantLanguage),
                         Modifier.weight(1f),
                         valueColor = if (state.balanceRemainingThisMonth < 0) financeColors.overspend else financeColors.income
                     )
@@ -609,7 +623,7 @@ fun HomeScreen(
                             }
                             BudgetProgressBar(ratio = ratio, heightDp = 9)
                             Text(
-                                text = "${CurrencyFormatter.format(state.monthSpent, currency)} of ${CurrencyFormatter.format(budget, currency)}",
+                                text = "${FinanceUiText.money(state.monthSpent, currency, assistantLanguage)} / ${FinanceUiText.money(budget, currency, assistantLanguage)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -625,12 +639,12 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Recent Transactions",
+                        text = FinanceUiText.label("Recent Transactions", assistantLanguage),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     TextButton(onClick = onOpenSearchHistory) {
-                        Text("Search all")
+                        Text(FinanceUiText.label("Search all", assistantLanguage))
                     }
                 }
             }
@@ -677,6 +691,7 @@ fun HomeScreen(
 private fun SectionHeaderRow(
     title: String,
     totalText: String,
+    language: AssistantLanguage,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
@@ -707,7 +722,7 @@ private fun SectionHeaderRow(
             )
             Icon(
                 imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                contentDescription = if (expanded) "${FinanceUiText.label("Collapse", language)} $title" else "${FinanceUiText.label("Expand", language)} $title",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp).clip(CircleShape)
                     .background(LocalFinanceColors.current.circleTileBg).padding(3.dp)
@@ -882,6 +897,7 @@ private fun ExpenseCircleTile(
     summary: ExpenseCategorySummary,
     monthTotalSpent: Double,
     currencyCode: String,
+    assistantLanguage: AssistantLanguage,
     circleSize: Dp,
     isDropHighlighted: Boolean,
     isDragTarget: Boolean = false,
@@ -969,7 +985,7 @@ private fun ExpenseCircleTile(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = summary.category.name,
+            text = FinanceUiText.category(summary.category.name, summary.category.iconKey, assistantLanguage),
             style = MaterialTheme.typography.labelMedium,
             color = if (isDropHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -977,7 +993,7 @@ private fun ExpenseCircleTile(
             textAlign = TextAlign.Center
         )
         Text(
-            text = CurrencyFormatter.format(summary.spentThisMonth, currencyCode),
+            text = FinanceUiText.money(summary.spentThisMonth, currencyCode, assistantLanguage),
             style = MaterialTheme.typography.labelLarge.copy(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

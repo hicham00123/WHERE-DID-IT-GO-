@@ -60,6 +60,7 @@ import com.example.ui.components.CashFlowSummary
 import com.example.ui.components.CategorySpendingRow
 import com.example.ui.components.MonthStrip
 import com.example.ui.components.CalmCard
+import com.example.ui.components.FinanceIcon
 import com.example.ui.components.SwipeableTransactionRow
 import com.example.ui.theme.CategoryIcons
 import com.example.ui.theme.LocalFinanceColors
@@ -381,13 +382,10 @@ fun InsightsScreen(
                                         .background(badgeColor.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = biggest?.let { CategoryIcons.iconFor(it.category.iconKey) }
-                                            ?: Icons.Rounded.TrendingUp,
-                                        contentDescription = null,
-                                        tint = badgeColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    if (biggest != null) FinanceIcon(biggest.category.iconKey, biggest.category.name,
+                                        Modifier.size(16.dp), badgeColor)
+                                    else Icon(Icons.Rounded.TrendingUp, contentDescription = null,
+                                        tint = badgeColor, modifier = Modifier.size(16.dp))
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(

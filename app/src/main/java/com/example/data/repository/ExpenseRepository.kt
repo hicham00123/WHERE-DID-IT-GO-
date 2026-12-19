@@ -368,11 +368,13 @@ class ExpenseRepository(
         prefsRepo.markSeeded(showBanner = true)
     }
 
-    suspend fun addOrUpdateTransaction(transaction: TransactionEntity) {
+    suspend fun addOrUpdateTransaction(transaction: TransactionEntity): TransactionEntity {
         if (transaction.id == 0L) {
-            transactionDao.insertTransaction(transaction)
+            val id = transactionDao.insertTransaction(transaction)
+            return transaction.copy(id = id)
         } else {
             transactionDao.updateTransaction(transaction)
+            return transaction
         }
     }
 

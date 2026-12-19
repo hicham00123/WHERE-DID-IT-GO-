@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,10 +31,10 @@ fun CompanionStudio(
     initial: CompanionConfig, language: AssistantLanguage, voices: List<DeviceVoice>,
     onPreviewVoice: (CompanionConfig) -> Unit, onApply: (CompanionConfig) -> Unit, onDismiss: () -> Unit
 ) {
-    var draft by remember { mutableStateOf(initial) }
-    var powered by remember { mutableStateOf(true) }
-    var dashboardPreview by remember { mutableStateOf(false) }
-    var audioError by remember { mutableStateOf("") }
+    var draft by rememberSaveable { mutableStateOf(initial.copy(backdrop = CompanionBackdropStyle.CLASSIC)) }
+    var powered by rememberSaveable { mutableStateOf(initial.ultraMode) }
+    var dashboardPreview by rememberSaveable { mutableStateOf(false) }
+    var audioError by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -63,15 +64,15 @@ fun CompanionStudio(
                         if (dashboardPreview) {
                             DashboardSample(draft)
                         } else {
-                            CompanionAvatar(draft.species, draft.style, draft.power, Modifier.size(210.dp), powered = powered && draft.ultraMode)
-                            TextButton(onClick = { powered = !powered }, modifier = Modifier.align(Alignment.BottomEnd)) {
+                            CompanionAvatar(draft.species, draft.style, draft.power, Modifier.size(210.dp), powered = powered)
+                            if (draft.power != CompanionPower.NONE) TextButton(onClick = { powered = !powered }, modifier = Modifier.align(Alignment.BottomEnd)) {
                                 Text(if (powered) "Power off" else "Preview power", color = Color.White)
                             }
                         }
                     }
                     Text("Choose a 2D companion", style = MaterialTheme.typography.titleMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(CompanionSpecies.entries) { species ->
+                        items(CompanionSpecies.availableForSelection) { species ->
                             val selected = draft.species == species
                             Column(Modifier.width(100.dp).clip(RoundedCornerShape(16.dp))
                                 .border(if (selected) 2.dp else 1.dp,
@@ -84,9 +85,8 @@ fun CompanionStudio(
                             }
                         }
                     }
-                    ChoiceRow("Costume", PuppyStyle.entries, draft.style, { it.label }) { draft = draft.copy(style = it) }
-                    ChoiceRow("Energy effect", CompanionPower.entries, draft.power, { it.label }) { draft = draft.copy(power = it) }
-                    ChoiceRow("Background", CompanionBackdropStyle.entries, draft.backdrop, { it.label }) { draft = draft.copy(backdrop = it) }
+                    ChoiceRow("Outfit", PuppyStyle.availableForSelection, draft.style, { it.label }) { draft = draft.copy(style = it) }
+                    ChoiceRow("Transformation style", CompanionPower.entries, draft.power, { it.label }) { draft = draft.copy(power = it) }
                     ChoiceRow("Voice style", CompanionVoicePreset.entries, draft.voice, { it.label }) { draft = draft.copy(voice = it) }
                     val available = voices.filter { it.locale.substringBefore('-') == language.locale.substringBefore('-') }
                     if (available.isNotEmpty()) {
@@ -106,12 +106,14 @@ fun CompanionStudio(
                     Text("Audio clips play before spoken replies. Voice styles use your device’s speech engine.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (audioError.isNotEmpty()) Text(audioError, color = MaterialTheme.colorScheme.error)
-                    StudioSwitch("Ultra mode while listening", draft.ultraMode) { draft = draft.copy(ultraMode = it) }
-                    StudioSwitch("Kamehameha on tap", draft.tapPower) { draft = draft.copy(tapPower = it) }
+                    StudioSwitch(
+                        if (draft.species == CompanionSpecies.SAIYAN) "Super Saiyan then Ultra Instinct while listening" else "Character form while listening",
+                        draft.ultraMode
+                    ) { draft = draft.copy(ultraMode = it) }
                     StudioSwitch("Text financial news", draft.news) { draft = draft.copy(news = it) }
                     Spacer(Modifier.height(8.dp))
                 }
-                Button(onClick = { onApply(draft) }, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("Apply customization") }
+                Button(onClick = { onApply(draft.copy(backdrop = CompanionBackdropStyle.CLASSIC)) }, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("Apply customization") }
             }
         }
     }

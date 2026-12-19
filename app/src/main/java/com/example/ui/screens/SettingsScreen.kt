@@ -183,8 +183,9 @@ fun SettingsScreen(
         AlertDialog(onDismissRequest = { showAssistantLanguageDialog = false },
             title = { Text("Puppy voice language") },
             text = {
-                Column {
-                    AssistantLanguage.entries.forEach { language ->
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(AssistantLanguage.entries.size) { index ->
+                        val language = AssistantLanguage.entries[index]
                         Row(Modifier.fillMaxWidth().clickable {
                             onSelectAssistantLanguage(language); showAssistantLanguageDialog = false
                         }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
